@@ -21,6 +21,7 @@ interface Content {
   name: string;
   tempo: number;
   limiter?: boolean;
+  masterLevel: number;
   patches: PatchContent[];
 }
 
@@ -29,6 +30,7 @@ const snapshot = (): string =>
     name: project.name,
     tempo: project.tempo,
     limiter: project.limiter,
+    masterLevel: project.masterLevel,
     patches: project.patches.map((p) => ({ id: p.id, name: p.name, color: p.color, modules: p.modules, cables: p.cables, groups: p.groups })),
   });
 
@@ -63,6 +65,7 @@ function restore(state: string) {
   project.name = content.name;
   project.tempo = content.tempo;
   setLimiter(content.limiter !== false);
+  project.masterLevel = content.masterLevel ?? 1;
   // Views are not part of the history: patches that still exist keep where they were scrolled to.
   const views = new Map(project.patches.map((p) => [p.id, p.view]));
   project.patches = content.patches.map((p) => ({ ...p, view: views.get(p.id) ?? { x: 0, y: 0, zoom: 1 } }));

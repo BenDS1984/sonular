@@ -78,6 +78,8 @@ export interface Project {
   tempo: number;
   /** The master limiter: on unless this says false (and then not stored when on). */
   limiter?: boolean;
+  /** Master channel level (linear gain, 1 = 0 dB, up to 2 = +6 dB). */
+  masterLevel: number;
   /** Always at least one. */
   patches: Patch[];
   /** Id of the patch shown in the workspace. */

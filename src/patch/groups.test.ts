@@ -66,7 +66,7 @@ describe('group geometry', () => {
   });
 });
 
-const inProject = (p: Patch): Project => ({ name: 'x', tempo: 120, patches: [p], activePatch: p.id });
+const inProject = (p: Patch): Project => ({ name: 'x', tempo: 120, masterLevel: 1, patches: [p], activePatch: p.id });
 const reload = (p: Patch) => parseProjectFile(serializeProject(inProject(p)), getDef).project.patches[0]!;
 
 describe('groups in the file', () => {

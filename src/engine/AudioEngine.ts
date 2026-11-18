@@ -40,6 +40,8 @@ export class AudioEngine {
   private tempo = DEFAULT_TEMPO;
   /** Master limiter on or off; kept here for the same reason. */
   private limiter = true;
+  /** Master level (linear); kept here for the same reason. */
+  private masterLevel = 1;
 
   /** Requested buffer size (preset name or milliseconds). */
   readonly buffer: BufferSize;
@@ -121,7 +123,7 @@ export class AudioEngine {
     });
     node.onprocessorerror = () => this.events.onStatus?.('error', 'The audio engine crashed.');
 
-    this.send({ type: 'init', faust: programs, tempo: this.tempo, limiter: this.limiter });
+    this.send({ type: 'init', faust: programs, tempo: this.tempo, limiter: this.limiter, masterLevel: this.masterLevel });
     this.send({ type: 'wavetables', tables });
     await ready;
     node.connect(ctx.destination);
@@ -170,6 +172,16 @@ export class AudioEngine {
   setLimiter(on: boolean): void {
     this.limiter = on;
     this.send({ type: 'limiter', on });
+  }
+
+  /** Switch a mixer channel (sink) on or off: it fades, then stops using CPU. */
+  setSinkActive(node: string, active: boolean): void {
+    this.send({ type: 'sinkActive', node, active });
+  }
+
+  setMasterLevel(level: number): void {
+    this.masterLevel = level;
+    this.send({ type: 'master', level });
   }
 
   /** Start or stop rendering (with a short fade to avoid clicks). */

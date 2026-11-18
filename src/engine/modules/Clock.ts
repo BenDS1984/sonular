@@ -40,6 +40,7 @@ export class Clock implements DspModule {
   readonly numInputs = 0;
   readonly numOutputs = CLOCK_OUTPUTS;
   readonly tailSeconds = Infinity;
+  readonly keepsTime = true;
 
   private readonly transport: Transport;
   private readonly perBeat = new Float64Array(CLOCK_OUTPUTS);

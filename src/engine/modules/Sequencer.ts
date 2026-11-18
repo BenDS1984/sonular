@@ -41,6 +41,7 @@ export class Sequencer implements DspModule {
    * its panel shows the step it is on. It costs next to nothing: eight steps and a clock edge.
    */
   readonly isObserver = true;
+  readonly keepsTime = true;
   readonly meterNames = ['step', 'pattern'] as const;
 
   /** All patterns after each other: pattern b, step s at b * 8 + s. */

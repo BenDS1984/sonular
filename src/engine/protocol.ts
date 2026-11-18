@@ -12,7 +12,7 @@ export interface FaustProgram {
 }
 
 export type ToEngine =
-  | { type: 'init'; faust: FaustProgram[]; tempo: number; limiter: boolean }
+  | { type: 'init'; faust: FaustProgram[]; tempo: number; limiter: boolean; masterLevel: number }
   | { type: 'patch'; patch: EnginePatch }
   | { type: 'param'; node: string; name: string; value: number }
   | { type: 'tempo'; bpm: number }
@@ -22,6 +22,10 @@ export type ToEngine =
   | { type: 'wavetables'; tables: Wavetable[] }
   /** Master limiter on or off. */
   | { type: 'limiter'; on: boolean }
+  /** A mixer channel is heard or not (mute/solo). */
+  | { type: 'sinkActive'; node: string; active: boolean }
+  /** Master level, linear gain. */
+  | { type: 'master'; level: number }
   | { type: 'run'; running: boolean };
 
 export interface EngineStats {

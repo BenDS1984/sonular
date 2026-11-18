@@ -96,6 +96,7 @@ class SonularProcessor extends AudioWorkletProcessor {
         this.engine = new Engine(sampleRate, factories);
         this.engine.setTempo(msg.tempo);
         this.engine.setLimiter(msg.limiter, true);
+        this.engine.setMasterLevel(msg.masterLevel);
         this.post({ type: 'ready', sampleRate, hiResTimer: HIRES_TIMER });
         break;
       }
@@ -126,6 +127,12 @@ class SonularProcessor extends AudioWorkletProcessor {
         break;
       case 'limiter':
         this.engine?.setLimiter(msg.on);
+        break;
+      case 'sinkActive':
+        this.engine?.setSinkActive(msg.node, msg.active);
+        break;
+      case 'master':
+        this.engine?.setMasterLevel(msg.level);
         break;
       case 'run':
         if (msg.running && !this.running) this.stalls.reset();

@@ -88,6 +88,7 @@ export function serializeProject(project: Project, now = new Date(), samples: re
       name: project.name,
       tempo: project.tempo,
       ...(project.limiter === false ? { limiter: false } : {}),
+      masterLevel: project.masterLevel,
       activePatch: project.activePatch,
       patches: project.patches.map((p) => ({
         id: p.id,
@@ -177,8 +178,12 @@ export function validateProject(raw: unknown, getDef: DefinitionLookup, fallback
   // Files from before the tempo existed play at the default tempo.
   const tempo = isFiniteNumber(src['tempo']) ? clampTempo(src['tempo']) : DEFAULT_TEMPO;
 
+  // Files from before the master channel existed play at 0 dB, as they did then.
+  const ml = src['masterLevel'];
+  const masterLevel = isFiniteNumber(ml) ? Math.min(2, Math.max(0, ml)) : 1;
+
   return {
-    project: { name: asString(src['name'], fallbackName), tempo, ...(src['limiter'] === false ? { limiter: false } : {}), patches, activePatch },
+    project: { name: asString(src['name'], fallbackName), tempo, ...(src['limiter'] === false ? { limiter: false } : {}), masterLevel, patches, activePatch },
     warnings,
   };
 }

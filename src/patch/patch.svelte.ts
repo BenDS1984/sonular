@@ -81,6 +81,7 @@ export function replaceProject(next: Project) {
   project.name = next.name;
   project.tempo = next.tempo;
   setLimiter(next.limiter !== false);
+  project.masterLevel = next.masterLevel;
   project.patches = next.patches;
   project.activePatch = next.activePatch;
 }
