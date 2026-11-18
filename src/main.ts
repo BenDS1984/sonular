@@ -8,8 +8,9 @@ import { startPatchSync } from './engine/engine.svelte';
 import { getDefinition } from './modules/registry';
 import { restoreAutosave, startAutosave } from './patch/autosave.svelte';
 import { addModule, patch } from './patch/patch.svelte';
-import { addDefaultOutput, ensureOutput, foldAllFamilies } from './patch/fileActions';
+import { foldAllFamilies } from './patch/fileActions';
 import { startHistory } from './patch/history.svelte';
+import { ensureProjectChannels } from './patch/patch.svelte';
 import { startPwa } from './platform/pwa.svelte';
 import { isUnsupportedDevice } from './platform/device';
 import UnsupportedDevice from './ui/UnsupportedDevice.svelte';
@@ -45,10 +46,9 @@ function startApp(el: HTMLElement) {
     return mount(App, { target: el });
   }
   // Order matters: restore the saved patch first, so it becomes the start of the undo history.
-  // Nothing saved (the first visit): start with an Output at the right, like every new patch.
-  if (restoreAutosave()) ensureOutput();
-  else {
-    addDefaultOutput();
+  // Nothing saved (the first visit): start with a Channel in every patch, and the module families folded.
+  if (!restoreAutosave()) {
+    ensureProjectChannels();
     foldAllFamilies();
   }
   startHistory();

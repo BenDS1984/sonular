@@ -26,10 +26,10 @@
 
   const matches = $derived.by(() => {
     const q = query.trim().toLowerCase();
-    // The Output is always in the patch (one only), so it is not offered here.
+    // The Channel is always in the patch (one only), so it is not offered here.
     return MODULES.filter(
       (d) =>
-        d.type !== 'output' &&
+        !d.fixed &&
         (!q ||
         d.title.toLowerCase().includes(q) ||
         d.category.toLowerCase().includes(q) ||

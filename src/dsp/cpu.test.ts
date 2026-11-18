@@ -170,7 +170,7 @@ describe.skipIf(import.meta.env.MODE !== 'bench')('CPU cost per module', () => {
       ['Filter (low-pass, resonant)', load('filter', { cutoff: 800, resonance: 0.6 })],
       ['Wavetable (1 voice)', wavetable(1)],
       ['Wavetable (7 voices)', wavetable(7)],
-      ['Output', load('output')],
+      ['Channel', load('channel')],
       ['Clock', new Clock(transport)],
       ['Sequencer', new Sequencer()],
       ['Envelope', new Envelope(SR)],

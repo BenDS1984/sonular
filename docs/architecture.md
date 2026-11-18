@@ -63,7 +63,7 @@ so a desktop build could swap them out.
 | Mixer (4 stereo channels, 8 inputs, 2026-11-27; was 3.7 µs as 4 mono channels) | 3.2 | 0.12 % |
 | Reverb (input diffusion, equal L/R output, 2026-11-18) | 19.9 | 0.75 % |
 | Reverb + low/high cut (2026-11-30) | 20.9 | 0.78 % |
-| Output | 0.9 | 0.03 % |
+| Channel (replaced Output, 2026-11-18) | 0.8 | 0.03 % |
 | Clock | 1.4 | 0.05 % |
 | Sequencer | 0.6 | 0.02 % |
 | Envelope | 0.7 | 0.03 % |
@@ -81,7 +81,7 @@ so a desktop build could swap them out.
 | Recorder (recording, 2026-11-18) | 1.0 | 0.04 % |
 
 In the browser on the user's laptop (CPU meter, peak), 2026-11-16:
-- Oscillator, Mixer, Reverb, Output: at most **2 %**.
+- Oscillator, Mixer, Reverb, Output (now Channel): at most **2 %**.
 - The same plus Clock and Sequencer: at most **3 %**.
 
 On 2026-11-17 the reverb gained input diffusion and slow modulation of two delay lines (smoother

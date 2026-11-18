@@ -14,7 +14,13 @@ import type { Patch, PortRef, Project } from './types';
 
 export const DEFAULT_PROJECT_NAME = 'Untitled project';
 
+/** Starts without its Channel: `ensureProjectChannels()` adds it once the modules are loaded. */
 export const project = $state<Project>(ops.emptyProject(DEFAULT_PROJECT_NAME, DEFAULT_TEMPO));
+
+/** Give every patch its Channel (start-up; opening files does this by itself). */
+export function ensureProjectChannels() {
+  ops.ensureChannels(project, getDefinition);
+}
 
 /** The patch shown in the workspace (falls back to the first, so there always is one). */
 export function activePatch(): Patch {
@@ -63,22 +69,20 @@ export const patch: Patch = {
   },
 };
 
+/** True when the patch holds nothing but its Channel. */
+export function isPatchEmpty(p: Patch = patch): boolean {
+  return p.modules.every((m) => getDefinition(m.type)?.fixed);
+}
+
 /** Replace the whole project (open file, new project, autosave restore, starter patch). */
 export function replaceProject(next: Project) {
+  ops.ensureChannels(next, getDefinition);
   canvasState.selection = null;
   project.name = next.name;
   project.tempo = next.tempo;
   setLimiter(next.limiter !== false);
   project.patches = next.patches;
   project.activePatch = next.activePatch;
-}
-
-/**
- * Whether the patch holds nothing to lose: no cables and no modules but (at most) Outputs, which a
- * new patch starts with. Then "New patch" needs no confirmation and the hints for an empty patch show.
- */
-export function isPatchEmpty(): boolean {
-  return patch.cables.length === 0 && patch.modules.every((m) => m.type === 'output');
 }
 
 /** Switch the master limiter on or off; on is the default and is not stored. */

@@ -7,11 +7,10 @@ import { CATEGORY_ORDER, getDefinition } from '../modules/registry';
 import { dialogs } from '../ui/dialogs.svelte';
 import { showToast } from '../ui/toast.svelte';
 import { FILE_EXTENSION, ProjectFileError, fileNameFor, parseProjectFile, serializeProject } from './fileFormat';
-import { snap } from './geometry';
 import * as ops from './operations';
 import { prefs } from '../ui/prefs.svelte';
 import { embedSamples, importEmbeddedSamples } from '../samples/library.svelte';
-import { canvasState, DEFAULT_PROJECT_NAME, fitAll, patch, project, raiseGroups, replaceProject } from './patch.svelte';
+import { canvasState, DEFAULT_PROJECT_NAME, fitAll, project, raiseGroups, replaceProject } from './patch.svelte';
 import type { Project } from './types';
 
 /**
@@ -64,12 +63,6 @@ export async function openProjectFile(file: File) {
 function applyProject(loaded: Project) {
   replaceProject(loaded);
   raiseGroups();
-  ensureOutput();
-}
-
-/** A patch always has its Output; one opened without (an old file) gets one. */
-export function ensureOutput() {
-  if (!patch.modules.some((m) => m.type === 'output')) addDefaultOutput();
 }
 
 /**
@@ -104,33 +97,10 @@ export function chooseProjectFile() {
 export function newProject() {
   canvasState.selection = null;
   replaceProject(ops.emptyProject(DEFAULT_PROJECT_NAME, DEFAULT_TEMPO));
-  addDefaultOutput();
   foldAllFamilies();
 }
 
 /** Close every module family in the browser panel, so a new project starts with a short list. */
 export function foldAllFamilies() {
   prefs.browserFolded = [...CATEGORY_ORDER];
-}
-
-/** Room kept between the Output and the right edge of the canvas, in canvas pixels. */
-const OUTPUT_MARGIN = 56;
-/** About how tall the Output panel is (measured), to put it in the vertical middle. */
-const OUTPUT_HEIGHT = 340;
-
-/**
- * Put an Output module at the right of the canvas, in the vertical middle, for a patch that starts
- * empty: nearly every patch ends in one. The canvas is measured when it is on screen; at start-up,
- * before it is drawn, its size is worked out from the window and the browser panel.
- */
-export function addDefaultOutput() {
-  const def = getDefinition('output');
-  if (!def) return;
-  const w = canvasState.viewport.w || Math.max(600, window.innerWidth - (prefs.browserOpen ? prefs.browserWidth : 0));
-  const h = canvasState.viewport.h || Math.max(400, window.innerHeight - 56);
-  const view = patch.view;
-  // The canvas point at the right edge of the screen, with the view as it is.
-  const right = (w - view.x) / view.zoom;
-  const middle = (h / 2 - view.y) / view.zoom;
-  ops.addModule(patch, def, snap(right - def.width - OUTPUT_MARGIN), snap(Math.max(24, middle - OUTPUT_HEIGHT / 2)));
 }

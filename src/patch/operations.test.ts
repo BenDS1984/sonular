@@ -20,7 +20,7 @@ const def = (type: string, inputs: string[], outputs: string[]): ModuleDefinitio
   engine: `test:${type}`,
 });
 
-const DEFS = [def('src', [], ['out']), def('fx', ['in'], ['out']), def('sink', ['L', 'R'], []), def('output', ['L', 'R'], [])];
+const DEFS = [def('src', [], ['out']), def('fx', ['in'], ['out']), def('sink', ['L', 'R'], []), def('channel', ['L', 'R'], [])];
 const getDef = (t: string) => DEFS.find((d) => d.type === t);
 const empty = (): Patch => emptyPatch('p1', 'test');
 
@@ -139,16 +139,13 @@ describe('duplicateModules', () => {
   });
 });
 
-describe('the Output', () => {
-  it('the only Output cannot be removed, a second one can, and an Output is never copied', () => {
+describe('the Channel', () => {
+  it('the Channel cannot be removed and is never copied', () => {
     const p = empty();
-    const out = addModule(p, getDef('output')!, 0, 0);
+    const ch = addModule(p, getDef('channel')!, 0, 0);
     const fx = addModule(p, getDef('fx')!, 300, 0);
-    expect(canRemove(p, out.id)).toBe(false);
+    expect(canRemove(p, ch.id)).toBe(false);
     expect(canRemove(p, fx.id)).toBe(true);
-    expect(duplicateModules(p, [out.id, fx.id], 40, 40).map((m) => m.type)).toEqual(['fx']);
-    const second = addModule(p, getDef('output')!, 600, 0);
-    expect(canRemove(p, out.id)).toBe(true);
-    expect(canRemove(p, second.id)).toBe(true);
+    expect(duplicateModules(p, [ch.id, fx.id], 40, 40).map((m) => m.type)).toEqual(['fx']);
   });
 });

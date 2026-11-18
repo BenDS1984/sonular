@@ -2,10 +2,10 @@
  * What modules are called: their title with a number ("Oscillator 2"), or a name of the user's own.
  */
 import type { ModuleDefinition } from '../modules/types';
-import { OUTPUT_TYPE } from './operations';
+import { CHANNEL_TYPE } from './operations';
 
 /** The Output is always just "Output": it cannot be renamed (a name in an old file is ignored). */
-export const canRename = (module: { type: string }) => module.type !== OUTPUT_TYPE;
+export const canRename = (module: { type: string }) => module.type !== CHANNEL_TYPE;
 
 /** Longest name the user can give a module. */
 const MAX_NAME = 40;
@@ -17,7 +17,7 @@ const MAX_NAME = 40;
 export function defaultTitle(def: ModuleDefinition | undefined, module: { id: string; type: string }): string {
   const title = def?.title ?? module.type;
   // There is only one Output: no number.
-  if (module.type === OUTPUT_TYPE) return title;
+  if (module.type === CHANNEL_TYPE) return title;
   const n = /(\d+)$/.exec(module.id);
   return n ? `${title} ${n[1]}` : title;
 }
