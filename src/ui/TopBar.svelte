@@ -5,20 +5,20 @@
   import IconButton from './components/IconButton.svelte';
   import TempoField from './components/TempoField.svelte';
   import CpuGraph from './CpuGraph.svelte';
-  import { DEFAULT_PATCH_NAME, isPatchEmpty, patch, setLimiter } from '../patch/patch.svelte';
+  import { DEFAULT_PROJECT_NAME, isPatchEmpty, project, setLimiter } from '../patch/patch.svelte';
   import { historyState, redo, undo } from '../patch/history.svelte';
-  import { choosePatchFile, newPatch, requestSave } from '../patch/fileActions';
+  import { chooseProjectFile, newProject, requestSave } from '../patch/fileActions';
   import { toggleBrowserPanel } from './browser/browserPanel.svelte';
   import { prefs } from './prefs.svelte';
   import { MOD_KEY, REDO_KEYS } from '../platform/keys';
   import { dialogs } from './dialogs.svelte';
 
-  // ---------- New patch (with confirmation when there is something to lose) ----------
+  // ---------- New project (with confirmation when there is something to lose) ----------
 
   let confirmNew = $state(false);
 
   function askNew() {
-    if (isPatchEmpty()) newPatch();
+    if (project.patches.length === 1 && isPatchEmpty()) newProject();
     else confirmNew = !confirmNew;
   }
 
@@ -45,7 +45,7 @@
   }
 
   // ---------- Limiter light: how far it turns down, held a moment so a short peak is seen ----------
-  const limiterOn = $derived(patch.limiter !== false);
+  const limiterOn = $derived(project.limiter !== false);
   const LIMIT_SHOWN_DB = 0.1;
   const LIMIT_HOLD_MS = 500;
   let limitDb = $state(0);
@@ -92,7 +92,7 @@
         requestSave();
       } else if (key === 'o') {
         e.preventDefault();
-        choosePatchFile();
+        chooseProjectFile();
       } else if (!typing && key === 'z' && !e.shiftKey) {
         e.preventDefault();
         undo();
@@ -133,18 +133,18 @@
   <button class="about" type="button" title="About Sonular" onclick={() => (dialogs.welcome = true)}>About</button>
 
   <div class="group doc">
-    <label class="name-wrap" title="Click to rename (also the file name)">
+    <label class="name-wrap" title="Click to rename the project (also the file name)">
     <input
       class="name"
-      bind:value={patch.name}
-      aria-label="Patch name"
+      bind:value={project.name}
+      aria-label="Project name"
       spellcheck="false"
       maxlength="80"
       onkeydown={(e) => {
         if (e.key === 'Enter' || e.key === 'Escape') (e.currentTarget as HTMLInputElement).blur();
       }}
       onblur={() => {
-        if (!patch.name.trim()) patch.name = DEFAULT_PATCH_NAME;
+        if (!project.name.trim()) project.name = DEFAULT_PROJECT_NAME;
       }}
     />
       <svg class="pencil" viewBox="0 0 16 16" width="12" height="12" aria-hidden="true">
@@ -152,10 +152,10 @@
       </svg>
     </label>
     <span class="new-wrap">
-      <IconButton icon="new" label="New patch" active={confirmNew} onclick={askNew} />
+      <IconButton icon="new" label="New project" active={confirmNew} onclick={askNew} />
       {#if confirmNew}
-        <div class="confirm" role="dialog" aria-label="Start a new patch">
-          <p>Start a new patch? The current one is cleared — you can undo this.</p>
+        <div class="confirm" role="dialog" aria-label="Start a new project">
+          <p>Start a new project? The current one is cleared — you can undo this.</p>
           <div class="confirm-actions">
             <button type="button" class="pill" onclick={() => (confirmNew = false)}>Cancel</button>
             <button
@@ -163,15 +163,15 @@
               class="pill primary"
               onclick={() => {
                 confirmNew = false;
-                newPatch();
-              }}>New patch</button
+                newProject();
+              }}>New project</button
             >
           </div>
         </div>
       {/if}
     </span>
-    <IconButton icon="open" label={`Open patch file (${MOD_KEY}+O)`} onclick={choosePatchFile} />
-    <IconButton icon="save" label={`Save patch as file (${MOD_KEY}+S)`} onclick={requestSave} />
+    <IconButton icon="open" label={`Open project file (${MOD_KEY}+O)`} onclick={chooseProjectFile} />
+    <IconButton icon="save" label={`Save project as file (${MOD_KEY}+S)`} onclick={requestSave} />
     <span class="sep" aria-hidden="true"></span>
     <IconButton icon="undo" label={`Undo (${MOD_KEY}+Z)`} disabled={!historyState.canUndo} onclick={undo} />
     <IconButton icon="redo" label={`Redo (${REDO_KEYS})`} disabled={!historyState.canRedo} onclick={redo} />
@@ -196,7 +196,7 @@
       </svg>
       {playLabel}
     </button>
-    <TempoField value={patch.tempo} onchange={(bpm) => (patch.tempo = bpm)} />
+    <TempoField value={project.tempo} onchange={(bpm) => (project.tempo = bpm)} />
     <span class="pill readout position" title="Position (bar.beat.sixteenth)">{position}</span>
   </div>
 

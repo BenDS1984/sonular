@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { BAR_WIDTH, barAnchor, barRect, dropHint, frameRect, groupOf, GROUP_HEADER, GROUP_PAD } from './groups';
-import { parsePatchFile, serializePatch } from './fileFormat';
+import { parseProjectFile, serializeProject } from './fileFormat';
 import type { ModuleDefinition } from '../modules/types';
-import type { Patch } from './types';
+import type { Patch, Project } from './types';
 
 const def = (type: string, inputs: string[], outputs: string[]): ModuleDefinition => ({
   type,
@@ -23,8 +23,9 @@ const DEFS = [def('src', [], ['out']), def('fx', ['in'], ['out']), def('sink', [
 const getDef = (t: string) => DEFS.find((d) => d.type === t);
 
 const patch = (): Patch => ({
+  id: 'p1',
   name: 'p',
-  tempo: 120,
+  color: 0,
   modules: [
     { id: 'a', type: 'src', x: 100, y: 100, params: {} },
     { id: 'b', type: 'fx', x: 400, y: 150, params: {} },
@@ -65,18 +66,21 @@ describe('group geometry', () => {
   });
 });
 
+const inProject = (p: Patch): Project => ({ name: 'x', tempo: 120, patches: [p], activePatch: p.id });
+const reload = (p: Patch) => parseProjectFile(serializeProject(inProject(p)), getDef).project.patches[0]!;
+
 describe('groups in the file', () => {
   it('survive saving and opening', () => {
-    const { patch: loaded } = parsePatchFile(serializePatch(patch()), getDef);
+    const loaded = reload(patch());
     expect(loaded.groups).toEqual([{ id: 'g1', name: 'Voice', moduleIds: ['a', 'b'], collapsed: true }]);
   });
 
   it('drop groups whose modules are gone, and files without groups still open', () => {
     const p = patch();
     p.groups = [{ id: 'g1', name: 'x', moduleIds: ['a', 'zzz'], collapsed: false }];
-    expect(parsePatchFile(serializePatch(p), getDef).patch.groups).toBeUndefined();
+    expect(reload(p).groups).toBeUndefined();
     delete p.groups;
-    expect(parsePatchFile(serializePatch(p), getDef).patch.groups).toBeUndefined();
+    expect(reload(p).groups).toBeUndefined();
   });
 });
 

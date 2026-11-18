@@ -3,7 +3,7 @@
   import { CLOCK_DEFAULTS, CLOCK_RATIOS } from '../../engine/modules/Clock';
   import { meterValue } from '../../engine/engine.svelte';
   import { MOD_METER_OFFSET } from '../../engine/core/types';
-  import { patch } from '../../patch/patch.svelte';
+  import { patch, project } from '../../patch/patch.svelte';
   import ParamKnob from '../ParamKnob.svelte';
   import type { ModulePanelProps } from '../types';
 
@@ -27,7 +27,7 @@
       const ratio = CLOCK_RATIOS[Math.round(src.params[`ratio${n}`] ?? CLOCK_DEFAULTS[n - 1] ?? CLOCK_DEFAULTS[0]!)];
       if (ratio) perBeat = ratio.perBeat;
     }
-    return 60000 / patch.tempo / perBeat;
+    return 60000 / project.tempo / perBeat;
   });
 
   /** One side's delay time in ms: a multiple of the clock pulse, or the knob. */

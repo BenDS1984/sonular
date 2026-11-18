@@ -1,7 +1,7 @@
 <script lang="ts">
   import Led from '../../ui/components/Led.svelte';
   import { engineState } from '../../engine/engine.svelte';
-  import { patch } from '../../patch/patch.svelte';
+  import { project } from '../../patch/patch.svelte';
   import ParamKnob from '../ParamKnob.svelte';
   import type { ModulePanelProps } from '../types';
 
@@ -16,7 +16,7 @@
 <div class="clock">
   <div class="display lcd">
     <Led level={beatOn} label="Beat" />
-    <span class="tempo">{Math.round(patch.tempo)}</span>
+    <span class="tempo">{Math.round(project.tempo)}</span>
     <span class="unit">BPM</span>
   </div>
   <div class="outs">

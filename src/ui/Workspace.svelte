@@ -37,7 +37,7 @@
   import { loadStarterPatch } from '../patch/fileActions';
   import { GRID, toCanvas, zoomAt } from '../patch/geometry';
   import { getDefinition } from '../modules/registry';
-  import { openPatchFile } from '../patch/fileActions';
+  import { openProjectFile } from '../patch/fileActions';
   import { beginCableDrag, cancelCableDrag, endCableDrag, interaction, updateCableDrag } from './workspace/interaction.svelte';
   import { placeModule } from './workspace/placeModule';
   import { startAutoPan } from './workspace/autoPan';
@@ -276,7 +276,7 @@
     e.preventDefault();
     dropping = false;
     const file = e.dataTransfer!.files[0];
-    if (file) void openPatchFile(file);
+    if (file) void openProjectFile(file);
   }
 </script>
 
