@@ -455,8 +455,12 @@
   button.pill {
     cursor: pointer;
   }
-  button.pill:hover {
+  button.pill:hover:not(:disabled) {
     border-color: var(--text-muted);
+  }
+  button.pill:disabled {
+    opacity: 0.45;
+    cursor: default;
   }
   .pill.open {
     border-color: var(--border-focus);
