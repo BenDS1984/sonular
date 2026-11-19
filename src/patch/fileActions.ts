@@ -10,7 +10,7 @@ import { FILE_EXTENSION, ProjectFileError, fileNameFor, parseProjectFile, serial
 import * as ops from './operations';
 import { prefs } from '../ui/prefs.svelte';
 import { embedSamples, importEmbeddedSamples } from '../samples/library.svelte';
-import { canvasState, DEFAULT_PROJECT_NAME, fitAll, project, raiseGroups, replaceProject } from './patch.svelte';
+import { canvasState, DEFAULT_PROJECT_NAME, fitAll, patch, project, raiseGroups, replaceProject } from './patch.svelte';
 import type { Project } from './types';
 
 /**
@@ -73,9 +73,18 @@ function applyProject(loaded: Project) {
 export async function loadStarterPatch() {
   try {
     const { default: text } = await import('../presets/welcome.sonular?raw');
-    const { project: loaded, samples } = parseProjectFile(text, getDefinition, 'Welcome!');
+    const { project: starter, samples } = parseProjectFile(text, getDefinition, 'Welcome!');
     await importEmbeddedSamples(samples);
-    applyProject(loaded);
+    if (project.patches.length === 1) {
+      applyProject(starter);
+    } else {
+      // Other patches exist: fill only the patch on screen, keeping its name and colour.
+      const from = starter.patches[0]!;
+      patch.modules = from.modules;
+      patch.cables = from.cables;
+      patch.groups = from.groups;
+      raiseGroups();
+    }
     requestAnimationFrame(() => requestAnimationFrame(fitAll));
   } catch {
     showToast('The Welcome! patch could not be loaded.', 'error');

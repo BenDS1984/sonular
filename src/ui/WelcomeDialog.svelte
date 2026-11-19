@@ -12,7 +12,7 @@
 
   let dialog: HTMLDivElement | undefined = $state();
 
-  // Whether the canvas was empty when the window opened: then it offers a way to start.
+  // Whether the canvas was empty when the window opened: then the button says how you start.
   let emptyAtOpen = $state(true);
 
   $effect(() => {

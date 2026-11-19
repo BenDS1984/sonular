@@ -297,13 +297,17 @@
   aria-label="Patch canvas"
 >
   <div class="world" style:transform={`translate(${view.x}px, ${view.y}px) scale(${view.zoom})`}>
-    {#each patch.groups ?? [] as group (group.id)}
-      <GroupView {group} />
-    {/each}
-    {#each patch.modules as module (`${module.id}:${module.type}`)}
-      <ModuleView {module} />
-    {/each}
-    <CableLayer onjackpointerdown={startJackDrag} />
+    <!-- Module ids repeat across patches: draw a switched-to patch from scratch, so every module
+         measures its jacks again. -->
+    {#key patch.id}
+      {#each patch.groups ?? [] as group (group.id)}
+        <GroupView {group} />
+      {/each}
+      {#each patch.modules as module (`${module.id}:${module.type}`)}
+        <ModuleView {module} />
+      {/each}
+      <CableLayer onjackpointerdown={startJackDrag} />
+    {/key}
   </div>
 
   {#if canGroupSelection() && !frame}
@@ -437,21 +441,6 @@
     color: var(--text-strong);
     font-size: var(--text-lg);
     pointer-events: none;
-  }
-  .starter {
-    justify-self: center;
-    margin-top: var(--space-4);
-    height: 32px;
-    padding: 0 var(--space-4);
-    border: 1px solid var(--border-strong);
-    border-radius: var(--radius-md);
-    background: var(--surface-control);
-    color: var(--text-default);
-    cursor: pointer;
-    pointer-events: auto;
-  }
-  .starter:hover {
-    background: var(--surface-control-hover);
   }
   .hint strong {
     color: var(--text-secondary);
