@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { BAR_WIDTH, barAnchor, barRect, dropHint, frameRect, groupOf, GROUP_HEADER, GROUP_PAD } from './groups';
 import { parseProjectFile, serializeProject } from './fileFormat';
 import type { ModuleDefinition } from '../modules/types';
+import { emptyTimeline } from './timeline';
 import type { Patch, Project } from './types';
 
 const def = (type: string, inputs: string[], outputs: string[]): ModuleDefinition => ({
@@ -36,6 +37,8 @@ const patch = (): Patch => ({
     { id: 'c2', from: { module: 'b', port: 'out' }, to: { module: 'c', port: 'L' } },
   ],
   groups: [{ id: 'g1', name: 'Voice', moduleIds: ['a', 'b'], collapsed: true }],
+  clips: [],
+  lanes: [],
   view: { x: 0, y: 0, zoom: 1 },
 });
 const sizes = { a: { w: 200, h: 100 }, b: { w: 100, h: 100 }, c: { w: 100, h: 100 } };
@@ -66,7 +69,7 @@ describe('group geometry', () => {
   });
 });
 
-const inProject = (p: Patch): Project => ({ name: 'x', tempo: 120, masterLevel: 1, patches: [p], activePatch: p.id });
+const inProject = (p: Patch): Project => ({ name: 'x', tempo: 120, masterLevel: 1, patches: [p], activePatch: p.id, timeline: emptyTimeline() });
 const reload = (p: Patch) => parseProjectFile(serializeProject(inProject(p)), getDef).project.patches[0]!;
 
 describe('groups in the file', () => {

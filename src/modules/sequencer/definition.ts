@@ -82,6 +82,7 @@ export const sequencer: ModuleDefinition = {
     // The pattern that plays (and is shown on the panel).
     { id: 'bank', label: 'Pattern', min: 0, max: SEQUENCER_BANKS - 1, default: 0, step: 1 },
   ],
+  patternParams: [...STEPS.map((n) => `pitch${n}`), ...STEPS.map((n) => `on${n}`)],
   panel: SequencerPanel,
   portsAside: SequencerRange,
   engine: 'native:sequencer',

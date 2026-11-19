@@ -97,6 +97,7 @@ class SonularProcessor extends AudioWorkletProcessor {
         this.engine.setTempo(msg.tempo);
         this.engine.setLimiter(msg.limiter, true);
         this.engine.setMasterLevel(msg.masterLevel);
+        this.engine.setLoop(msg.loop.on, msg.loop.start, msg.loop.end);
         this.post({ type: 'ready', sampleRate, hiResTimer: HIRES_TIMER });
         break;
       }
@@ -136,16 +137,25 @@ class SonularProcessor extends AudioWorkletProcessor {
         break;
       case 'run':
         if (msg.running && !this.running) this.stalls.reset();
-        // Starting from silence (not while a stop is still fading out): begin at the top. When the
-        // output has been silent for long (the device may be asleep) a soft warm-up tone comes
-        // first; the engine only starts to play once it is over.
-        if (msg.running && !this.running && this.gain === 0) {
-          this.engine?.restart();
-          this.wake.begin(now());
+        // Starting from silence: begin at the playhead. When the output has been silent for long
+        // (the device may be asleep) a soft warm-up tone comes first; the engine only starts to
+        // play once it is over. Restarting while a stop is still fading out only moves the
+        // position, so the sound fades back in without a click.
+        if (msg.running && !this.running) {
+          if (this.gain === 0) {
+            this.engine?.restart(msg.from);
+            this.wake.begin(now());
+          } else this.engine?.locate(msg.from);
         }
         // Stop during the warm-up: the sound never started.
         if (!msg.running) this.wake.cancel();
         this.running = msg.running;
+        break;
+      case 'locate':
+        this.engine?.locate(msg.beat);
+        break;
+      case 'loop':
+        this.engine?.setLoop(msg.on, msg.start, msg.end);
         break;
     }
   }
