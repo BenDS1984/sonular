@@ -12,7 +12,7 @@ export const channel: ModuleDefinition = {
   description: "The patch's mixer channel: level, pan, mute, solo and sends, sent on to the master.",
   summary: 'The mixer channel of the patch.',
   signal: 'audio',
-  width: 196,
+  width: 152,
   fixed: true,
   inputs: [
     { id: 'L', label: 'L', signal: 'audio' },
