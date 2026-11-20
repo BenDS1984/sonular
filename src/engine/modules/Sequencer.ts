@@ -1,9 +1,20 @@
-import type { DspModule } from '../core/types';
+import type { DspModule, EngineClip } from '../core/types';
+import type { Transport } from '../core/Transport';
 import { parseLenParam, parseStepParam, SEQUENCER_BANKS, SEQUENCER_STEPS } from '../../modules/sequencer/banks';
 
 /** A clock input counts as high above this level and as low again below the lower one. */
 const HIGH = 0.6;
 const LOW = 0.4;
+/** Same tiny offset as the Clock, so a block and a pulse due on the same sample line up. */
+const EPS = 1e-9;
+
+/** A timeline block in the form the audio loop reads: its range and the pattern it plays. */
+interface Block {
+  start: number;
+  end: number;
+  /** The pattern (bank) that plays, 0-based. */
+  bank: number;
+}
 
 /**
  * Sequencer: eight steps, each with a pitch and an on/off switch, advanced by a clock, in eight
@@ -30,6 +41,12 @@ const LOW = 0.4;
  * sequence rewinds, so the next start plays step 1.
  * Meters: "step", the current step, 1..8 (0 before the first clock edge); "pattern", the pattern that
  * plays, 0..7.
+ *
+ * Timeline blocks (`setClips`): when the sequencer has blocks, it plays only inside them, each with
+ * the block's pattern (the pattern knob and the pattern input are then not used), and starts at
+ * step 1 when a block begins (also when the loop jumps back into a block, or playback starts inside
+ * one). Outside blocks the gate stays low and the pitch holds. All of this follows the transport
+ * position sample by sample. Without blocks it works as described above.
  */
 export class Sequencer implements DspModule {
   readonly numInputs = 2;
@@ -80,9 +97,21 @@ export class Sequencer implements DspModule {
   /** The mod output as it is now: it glides to the step's value in 2 ms, so a step change never clicks a VCA. */
   private modNow = 1;
   private readonly modSlew: number;
+  private readonly transport: Transport | null;
+  /** Timeline blocks, sorted by start. Empty: no timeline, play the chosen pattern. */
+  private blocks: Block[] = [];
+  /** Index of the block being played, −1 outside blocks. */
+  private current = -1;
+  /** Position of the previous sample, to notice jumps back (loop, playhead moved). */
+  private lastBeat = -Infinity;
+  /** Outside blocks: where the next block starts (−Infinity: look on the next sample). */
+  private next = -Infinity;
+  /** The pattern of the block being played, or −1 when no block plays (then knob and cv decide). */
+  private blockBank = -1;
 
-  constructor(sampleRate = 48000) {
+  constructor(sampleRate = 48000, transport?: Transport) {
     this.modSlew = 1 / (0.002 * sampleRate);
+    this.transport = transport ?? null;
   }
 
   setParam(name: string, value: number): void {
@@ -123,9 +152,43 @@ export class Sequencer implements DspModule {
 
   /** Work out which pattern plays: the knob plus the cv shift, wrapping from H back to A. */
   private applyBank(): void {
-    this.activeBank = (this.bankIndex + this.cvOffset) % SEQUENCER_BANKS;
+    this.activeBank = this.blockBank >= 0 ? this.blockBank : (this.bankIndex + this.cvOffset) % SEQUENCER_BANKS;
     this.base = this.activeBank * SEQUENCER_STEPS;
     this.curLen = this.len[this.activeBank]!;
+  }
+
+  /** Replace the timeline blocks (called from the message handler, not the audio loop). */
+  setClips(clips: readonly EngineClip[]): void {
+    const blocks = clips
+      .filter((c) => Number.isFinite(c.start) && Number.isFinite(c.end) && c.end > c.start)
+      .map((c): Block => ({ start: c.start, end: c.end, bank: Math.min(SEQUENCER_BANKS - 1, Math.max(0, Math.round(c.bank) || 0)) }))
+      .sort((a, b) => a.start - b.start);
+    // Keep playing the same block when it is still there (an edit while playing), else find it
+    // again on the next sample.
+    const old = this.blocks[this.current];
+    this.blocks = blocks;
+    this.current = old ? blocks.findIndex((b) => b.start === old.start && b.end === old.end) : -1;
+    this.next = -Infinity;
+    this.blockBank = this.current >= 0 ? blocks[this.current]!.bank : -1;
+    this.applyBank();
+  }
+
+  /** Index of the block containing `beat`, or −1. */
+  private blockAt(beat: number): number {
+    const blocks = this.blocks;
+    for (let k = 0; k < blocks.length; k++) {
+      const b = blocks[k]!;
+      if (beat < b.start) return -1;
+      if (beat < b.end) return k;
+    }
+    return -1;
+  }
+
+  /** Start of the first block after `beat` (Infinity when there is none). */
+  private nextStart(beat: number): number {
+    const blocks = this.blocks;
+    for (let k = 0; k < blocks.length; k++) if (blocks[k]!.start > beat) return blocks[k]!.start;
+    return Infinity;
   }
 
   onConnectionsChanged(inputsConnected: readonly boolean[]): void {
@@ -154,15 +217,44 @@ export class Sequencer implements DspModule {
     let modReady = this.modReady;
     let held = this.heldPitch;
     const modSlew = this.modSlew;
+    // With timeline blocks the sequencer follows the transport: only inside a block, with its pattern.
+    const transport = this.transport;
+    const useBlocks = this.blocks.length > 0 && transport !== null;
+    const blocks = this.blocks;
+    const startBeat = transport ? transport.beat + EPS : 0;
+    const perSample = transport ? transport.beatsPerSample : 0;
+    const wrapAt = transport ? transport.wrapAt : Infinity;
+    const loopLength = transport ? transport.loopLength : 0;
+    let current = this.current;
+    let lastBeat = this.lastBeat;
+    let next = this.next;
+    let block = current >= 0 ? blocks[current] : undefined;
     // Before the first clock pulse there is no step to wait for: follow the cv straight away.
-    if (this.cvConnected && step < 0) this.setShift(this.shiftFor(cv[0]!));
+    if (this.cvConnected && step < 0 && !useBlocks) this.setShift(this.shiftFor(cv[0]!));
     for (let i = 0; i < frames; i++) {
+      let inBlock = true;
+      if (useBlocks) {
+        let beat = startBeat + i * perSample;
+        if (beat >= wrapAt) beat -= loopLength;
+        // Entered another block, left one, or jumped back (loop, playhead): look again.
+        if (beat < lastBeat || (block ? beat >= block.end : beat >= next)) {
+          const found = this.blockAt(beat);
+          if (found !== current || beat < lastBeat) step = -1; // a block (re)starts at step 1
+          current = found;
+          block = found >= 0 ? blocks[found] : undefined;
+          next = found >= 0 ? Infinity : this.nextStart(beat);
+          this.blockBank = block ? block.bank : -1;
+          this.applyBank();
+        }
+        lastBeat = beat;
+        inBlock = block !== undefined;
+      }
       const c = clock[i]!;
       if (!high && c > HIGH) {
         high = true;
         // The pattern is chosen on the pulse, so it changes with the next step and never mid-step.
-        if (running) {
-          if (this.cvConnected) this.setShift(this.shiftFor(cv[i]!));
+        if (running && inBlock) {
+          if (this.cvConnected && !useBlocks) this.setShift(this.shiftFor(cv[i]!));
           step = (step + 1) % this.curLen;
           modReady = false;
           // Chance: 100 % always plays and 0 % never does, without drawing a number.
@@ -185,7 +277,7 @@ export class Sequencer implements DspModule {
       // at the gate's rising edge (the Sampler's velocity) gets this step's value, not the previous one.
       // Only once per step: changing a mod value while it plays must not make the gate drop out.
       if (!modReady && modNow === this.mod[s]) modReady = true;
-      gateOut[i] = running && high && step >= 0 && plays && this.on[s] && modReady ? 1 : 0;
+      gateOut[i] = running && inBlock && high && step >= 0 && plays && this.on[s] && modReady ? 1 : 0;
       modOut[i] = modNow;
     }
     this.modNow = modNow;
@@ -194,6 +286,9 @@ export class Sequencer implements DspModule {
     this.plays = plays;
     this.step = step;
     this.clockHigh = high;
+    this.current = current;
+    this.lastBeat = lastBeat;
+    this.next = next;
   }
 
   /** A random number in 0..1 (xorshift32). */
@@ -213,13 +308,19 @@ export class Sequencer implements DspModule {
   }
 
   readMeters(out: Float32Array, offset: number): void {
-    out[offset] = this.step + 1;
-    out[offset + 1] = this.activeBank;
+    // With blocks, outside them nothing plays: no step.
+    out[offset] = this.blocks.length > 0 && this.transport && this.current < 0 ? 0 : this.step + 1;
+    out[offset + 1] = this.blocks.length > 0 && this.transport && this.current < 0 ? -1 : this.activeBank;
   }
 
   reset(): void {
     this.plays = true;
     this.step = -1;
     this.clockHigh = false;
+    this.current = -1;
+    this.lastBeat = -Infinity;
+    this.next = -Infinity;
+    this.blockBank = -1;
+    this.applyBank();
   }
 }

@@ -2,6 +2,7 @@ import {
   BLOCK_SIZE,
   isSink,
   type DspModule,
+  type EngineClip,
   type EngineBlockStats,
   type DisplayLayoutEntry,
   type EnginePatch,
@@ -188,6 +189,7 @@ export class Engine {
         node.sampleRef = desc.sample;
         this.giveSample(node);
       }
+      if (desc.clips) node.module.setClips?.(desc.clips);
       next.set(desc.id, node);
     }
 
@@ -309,6 +311,11 @@ export class Engine {
    */
   setLimiter(on: boolean, atOnce = false): void {
     this.limiter.setOn(on, atOnce);
+  }
+
+  /** Replace a module's timeline blocks (sequencers). */
+  setClips(nodeId: string, clips: readonly EngineClip[]): void {
+    this.nodes.get(nodeId)?.module.setClips?.(clips);
   }
 
   /** Switch a sink on or off (mute/solo of a mixer channel), with a short fade. */

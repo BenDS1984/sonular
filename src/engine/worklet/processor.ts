@@ -123,6 +123,9 @@ class SonularProcessor extends AudioWorkletProcessor {
       case 'wavetables':
         for (const table of msg.tables) wavetableBank.set(table);
         break;
+      case 'clips':
+        this.engine?.setClips(msg.node, msg.clips);
+        break;
       case 'tempo':
         this.engine?.setTempo(msg.bpm);
         break;

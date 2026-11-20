@@ -3,7 +3,7 @@
  * Faust programs, and forwards patch/parameter changes. All DSP happens in the worklet.
  */
 import workletUrl from './worklet/processor.ts?worker&url';
-import type { DisplayLayoutEntry, EnginePatch, MeterLayoutEntry, RecordedAudio } from './core/types';
+import type { DisplayLayoutEntry, EngineClip, EnginePatch, MeterLayoutEntry, RecordedAudio } from './core/types';
 import { DEFAULT_TEMPO } from './core/Transport';
 import { compileFaustPrograms } from './faustPrograms';
 import { loadWavetables } from './wavetables.svelte';
@@ -164,6 +164,10 @@ export class AudioEngine {
     const transfer: Transferable[] = [left.buffer];
     if (right) transfer.push(right.buffer);
     this.node?.port.postMessage({ type: 'sample', hash, left, right, sampleRate } satisfies ToEngine, transfer);
+  }
+
+  setClips(node: string, clips: EngineClip[]): void {
+    this.send({ type: 'clips', node, clips });
   }
 
   setTempo(bpm: number): void {

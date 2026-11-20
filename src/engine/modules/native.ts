@@ -19,7 +19,7 @@ import { WavetableOsc } from './WavetableOsc';
 
 export const NATIVE_MODULES: Readonly<Record<string, ModuleFactory>> = {
   'native:clock': (_sr, transport) => new Clock(transport),
-  'native:sequencer': (sr) => new Sequencer(sr),
+  'native:sequencer': (sr, transport) => new Sequencer(sr, transport),
   'native:cvmix': (sr) => new CvMix(sr),
   'native:delay': (sr) => new Delay(sr),
   'native:envelope': (sr) => new Envelope(sr),

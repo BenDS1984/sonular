@@ -80,6 +80,11 @@ export interface DspModule {
    * or changes, with null when it has none (or it is not available yet).
    */
   setSample?(data: SampleData | null): void;
+  /**
+   * Modules with a pattern (sequencers): the timeline blocks to play, replacing earlier ones.
+   * Called from the message handler, so it may allocate.
+   */
+  setClips?(clips: readonly EngineClip[]): void;
   /** Clear internal state (delay lines, filter memory, phases). */
   reset(): void;
   /** Release resources when removed from the patch. */
@@ -105,12 +110,22 @@ export function isSink(m: DspModule): m is SinkModule {
 export type ModuleFactory = (sampleRate: number, transport: Transport) => DspModule;
 
 /** Serializable description of the audio graph sent to the engine. */
+/** A timeline block for the engine: from `start` up to (not including) `end`, in beats. */
+export interface EngineClip {
+  start: number;
+  end: number;
+  /** Which bank plays, 0-based. */
+  bank: number;
+}
+
 export interface PatchNode {
   id: string;
   kind: string;
   params?: Record<string, number>;
   /** Sample modules: the hash of the chosen sample (its audio is sent separately). */
   sample?: string;
+  /** Modules with banks: their timeline blocks (none: they play the bank chosen on the module). */
+  clips?: EngineClip[];
   /**
    * Sinks only: whether it is heard (default true). A silent sink fades out and then everything
    * that only feeds it stops rendering (a muted or un-soloed mixer channel).
