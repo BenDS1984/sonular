@@ -120,8 +120,12 @@ describe('Wavetable files', () => {
     for (const f of [20, 100, 440, 1000, 3000, 8000, 12000]) {
       const l = mipLevelFor(f / SR);
       expect(levelCutoff(l) * f, `${f} Hz`).toBeLessThanOrEqual(SR / 2 + 1);
-      // ... and not much duller than necessary (a quarter-octave of headroom at most).
-      if (l > 0) expect(levelCutoff(l - 1) * f, `${f} Hz`).toBeGreaterThan(SR / 2 / 1.5);
+      // ... and not duller than necessary: the harmonics reach at least 19 kHz (and every one that
+      // fits below Nyquist is kept when there are fewer than 24 of them), and the next brighter copy
+      // would already be too bright.
+      if (l > 0) expect(levelCutoff(l) * f, `${f} Hz`).toBeGreaterThan(SR / 2 / 1.27 - f);
+      if (SR / 2 / f < 24) expect(levelCutoff(l), `${f} Hz`).toBe(Math.floor(SR / 2 / f));
+      if (l > 0) expect(levelCutoff(l - 1) * f, `${f} Hz`).toBeGreaterThanOrEqual(SR / 2 - 1);
     }
   });
 });

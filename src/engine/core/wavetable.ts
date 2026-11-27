@@ -5,28 +5,47 @@
  *
  * Every frame is stored several times, each copy with fewer harmonics ("levels"), so a high note
  * can read a copy without harmonics above the Nyquist frequency (no aliasing). Level l keeps
- * harmonics up to `cutoff(l)`, about 512 / 2^(l/2), and is long enough (32 samples per cycle of its
+ * harmonics up to `cutoff(l)` (512 down, three copies per octave, then every whole number from 24 to 1), and is long enough (32 or 16 samples per cycle of its
  * highest harmonic) for cubic interpolation to be accurate.
  */
 
 /** Samples per frame in the source files (the usual wavetable size). */
 export const FRAME_SIZE = 2048;
-/** Number of band-limited copies of every frame: from 512 harmonics down to 1. */
-export const MIP_LEVELS = 19;
+/** Band-limited copies per octave of cutoff while the cutoff is large: a note never loses more than 2^(1/3) of its bandwidth. */
+const LEVELS_PER_OCTAVE = 3;
+/** Below this many harmonics every whole number has its own copy, so a note keeps every harmonic that fits under Nyquist. */
+const EXACT_BELOW = 24;
+
+/** Highest harmonic kept at each mip level, from the fullest copy (512 harmonics) down to 1. */
+const CUTOFFS: readonly number[] = (() => {
+  const list: number[] = [];
+  for (let l = 0; ; l++) {
+    const c = Math.floor(512 * Math.pow(2, -l / LEVELS_PER_OCTAVE));
+    if (c <= EXACT_BELOW) break;
+    list.push(c);
+  }
+  for (let c = EXACT_BELOW; c >= 1; c--) list.push(c);
+  return list;
+})();
+
+/** Number of band-limited copies of every frame. */
+export const MIP_LEVELS = CUTOFFS.length;
 
 /** Highest harmonic kept at a mip level. */
 export function levelCutoff(level: number): number {
-  return Math.max(1, Math.floor(512 * Math.pow(2, -level / 2)));
+  return CUTOFFS[Math.min(MIP_LEVELS - 1, Math.max(0, level))]!;
 }
 
 /**
  * Length of one frame at a mip level: a power of two of at least 32 samples per cycle of the top
- * harmonic (cubic interpolation then stays more than 70 dB below the signal), capped at 4096 for
- * the fullest levels, whose top harmonics are very quiet anyway.
+ * harmonic (16 for the fuller levels, where the top harmonics are quiet),
+ * so that cubic interpolation stays more than 70 dB below the signal; capped at 4096.
  */
 export function levelLength(level: number): number {
   let len = 16;
-  while (len < 32 * levelCutoff(level)) len *= 2;
+  const c = levelCutoff(level);
+  const perCycle = c <= 16 ? 32 : 16;
+  while (len < perCycle * c) len *= 2;
   return Math.min(4096, len);
 }
 
@@ -161,8 +180,8 @@ export function buildWavetable(id: number, name: string, samples: Float32Array):
       const cutoff = levelCutoff(l);
       const yr = new Float64Array(length);
       const yi = new Float64Array(length);
-      // Harmonics 1..cutoff, with a soft edge over the top fifth so the cut does not ring.
-      const edge = Math.max(1, Math.floor(cutoff * 0.8));
+      // Harmonics 1..cutoff, with a soft edge over the top tenth so the cut does not ring.
+      const edge = Math.max(1, Math.floor(cutoff * 0.9));
       const scale = length / FRAME_SIZE;
       for (let k = 1; k <= cutoff && k < FRAME_SIZE / 2; k++) {
         const w = k <= edge ? 1 : Math.pow(Math.cos((Math.PI / 2) * ((k - edge) / (cutoff - edge + 1))), 2);
@@ -181,10 +200,9 @@ export function buildWavetable(id: number, name: string, samples: Float32Array):
 /** The mip level a note of `dt` (phase step per sample, frequency / sample rate) must read. */
 export function mipLevelFor(dt: number): number {
   // The level's top harmonic must stay at or below Nyquist: cutoff(l) <= 0.5 / dt.
-  const x = 1024 * dt;
-  if (x <= 1) return 0;
-  const l = Math.ceil(2 * Math.log2(x));
-  return l >= MIP_LEVELS ? MIP_LEVELS - 1 : l;
+  const h = 0.5 / dt;
+  for (let l = 0; l < MIP_LEVELS; l++) if (CUTOFFS[l]! <= h) return l;
+  return MIP_LEVELS - 1;
 }
 
 // --- the bank --------------------------------------------------------------------------------

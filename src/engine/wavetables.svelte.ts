@@ -26,7 +26,10 @@ export function loadWavetables(): Promise<Wavetable[]> {
         try {
           const res = await fetch(url);
           if (!res.ok) throw new Error(`${res.status}`);
-          built.push(buildWavetable(info.id, info.name, decodeWavetableFile(new Uint8Array(await res.arrayBuffer()))));
+          const bytes = new Uint8Array(await res.arrayBuffer());
+          // Building a table takes a few tens of milliseconds: give the page a chance to draw in between.
+          await new Promise((resolve) => setTimeout(resolve, 0));
+          built.push(buildWavetable(info.id, info.name, decodeWavetableFile(bytes)));
         } catch (err) {
           console.warn(`Could not load wavetable ${path}:`, err);
         }
