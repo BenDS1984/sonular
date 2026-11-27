@@ -206,6 +206,9 @@ export const wavetableBank = {
   list(): Wavetable[] {
     return [...tables.values()].sort((a, b) => a.id - b.id);
   },
+  delete(id: number): void {
+    tables.delete(id);
+  },
   clear(): void {
     tables.clear();
   },

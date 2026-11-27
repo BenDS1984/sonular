@@ -9,6 +9,8 @@ const GLIDE_SECONDS = 0.02;
 const DUCK_SECONDS = 0.006;
 /** The base frequency stays below a quarter of the sample rate, as in the Oscillator. */
 const MAX_DT = 0.25;
+/** Changing to another band-limited copy of the table fades over about this long. */
+const LEVEL_FADE_SECONDS = 0.008;
 
 /**
  * Wavetable oscillator: glides through a table of single-cycle waves (Position), with up to 7
@@ -64,6 +66,15 @@ export class WavetableOsc implements DspModule {
   private readonly vPanL = new Float64Array(MAX_UNISON);
   private readonly vPanR = new Float64Array(MAX_UNISON);
 
+  /**
+   * The band-limited copy being read, and the one a change of note just left: switching copies
+   * instantly would jump the wave (a click), so the old copy fades out over a few milliseconds.
+   */
+  private levelCur = -1;
+  private fadeFrom = 0;
+  private fadeW = 0;
+  private readonly fadeStep: number;
+
   private lastExp = NaN;
   private lastMul = 1;
   private meterPos = 0;
@@ -72,6 +83,7 @@ export class WavetableOsc implements DspModule {
     this.sr = sampleRate;
     this.glide = Math.exp(-(BLOCK_SIZE / sampleRate) / GLIDE_SECONDS);
     this.duckStep = 1 / (DUCK_SECONDS * sampleRate);
+    this.fadeStep = 1 / (LEVEL_FADE_SECONDS * sampleRate);
     this.resetPhases();
   }
 
@@ -122,9 +134,11 @@ export class WavetableOsc implements DspModule {
     // The table to play: the chosen one, or the first available when that one does not exist.
     const wanted = wavetableBank.get(this.tableId) ?? wavetableBank.list()[0];
     // The first table is taken at once; a later change waits until the sound has ducked to silence.
+    let tableChanged = false;
     if (wanted && (this.tableCur === -1 || (this.duck === 0 && wanted.id !== this.tableCur))) {
       this.table = wanted;
       this.tableCur = wanted.id;
+      tableChanged = true;
     }
     if (!this.table) {
       outL.fill(0, 0, frames);
@@ -202,7 +216,21 @@ export class WavetableOsc implements DspModule {
     }
     const maxRatio = this.maxRatio(active);
     const levelIdx = mipLevelFor(Math.min(0.49, dtMax * maxRatio));
-    const lv = table.levels[levelIdx]!;
+    if (this.levelCur < 0 || tableChanged) {
+      this.levelCur = levelIdx;
+      this.fadeW = 0;
+    } else if (levelIdx !== this.levelCur) {
+      this.fadeFrom = this.levelCur;
+      this.levelCur = levelIdx;
+      this.fadeW = 1;
+    }
+    const lv = table.levels[this.levelCur]!;
+    const fadeW0 = this.fadeW;
+    const fadeOn = fadeW0 > 0;
+    const old = table.levels[this.fadeFrom]!;
+    const oldLen = old.length;
+    const oldMask = oldLen - 1;
+    const fadeStep = this.fadeStep;
     const len = lv.length;
     const mask = len - 1;
     const data = lv.data;
@@ -251,6 +279,15 @@ export class WavetableOsc implements DspModule {
         const a = readCubic(data, f0 * len, mask, ph * len);
         let s = a;
         if (fr > 0 && f0 < lastFrame) s = a + (readCubic(data, (f0 + 1) * len, mask, ph * len) - a) * fr;
+        if (fadeOn) {
+          const w = fadeW0 - (i + 1) * fadeStep;
+          if (w > 0) {
+            const ao = readCubic(old.data, f0 * oldLen, oldMask, ph * oldLen);
+            let so = ao;
+            if (fr > 0 && f0 < lastFrame) so = ao + (readCubic(old.data, (f0 + 1) * oldLen, oldMask, ph * oldLen) - ao) * fr;
+            s += (so - s) * w;
+          }
+        }
         outL[i] = outL[i]! + s * gl;
         outR[i] = outR[i]! + s * gr;
       }
@@ -268,6 +305,7 @@ export class WavetableOsc implements DspModule {
       outR[i] = outR[i]! * k;
     }
     this.duck = duck;
+    this.fadeW = fadeOn ? Math.max(0, fadeW0 - frames * fadeStep) : 0;
   }
 
   private readonly dtBuffer = new Float64Array(BLOCK_SIZE);
@@ -291,6 +329,8 @@ export class WavetableOsc implements DspModule {
     this.vGain.fill(0);
     this.tableCur = -1;
     this.table = undefined;
+    this.levelCur = -1;
+    this.fadeW = 0;
   }
 }
 

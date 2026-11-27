@@ -288,6 +288,47 @@ describe('Wavetable Oscillator without clicks', () => {
   }
 });
 
+describe('Wavetable Oscillator while the pitch moves', () => {
+  // The band-limited copy of the table changes as the pitch crosses certain frequencies. Switching
+  // copies at once jumped the wave (a click at every crossing, heard as noise across the whole
+  // spectrum); the old copy now fades out over a few milliseconds instead.
+  it('fades a harmonic out smoothly when the sweep passes the copy that drops it', () => {
+    // A table of a fundamental plus its 30th harmonic: the 30th has to go once it nears Nyquist.
+    const samples = new Float32Array(2 * FRAME_SIZE);
+    for (let f = 0; f < 2; f++) {
+      for (let n = 0; n < FRAME_SIZE; n++) {
+        const x = (2 * Math.PI * n) / FRAME_SIZE;
+        samples[f * FRAME_SIZE + n] = Math.sin(x) + Math.sin(30 * x);
+      }
+    }
+    wavetableBank.set(buildWavetable(98, 'test', samples));
+    try {
+      const osc = make({ table: 98, position: 0, level: 1 });
+      const n = SR;
+      const pitch = (i: number) => 0.5 + 1.7 * (i / n); // 523 Hz up to about 1.7 kHz
+      const { L } = render(osc, n, { pitch });
+      // Rebuild the phase the oscillator ran through, to subtract the fundamental.
+      let phase = 0;
+      const resid = new Float32Array(n);
+      for (let i = 0; i < n; i++) {
+        phase += (261.6255653 / SR) * 2 ** pitch(i);
+        resid[i] = L[i]! - Math.sin(2 * Math.PI * phase);
+      }
+      // Amplitude of what is left (the 30th harmonic) in windows of 1 ms.
+      const w = SR / 1000;
+      const env: number[] = [];
+      for (let p = 0; p + w <= n; p += w) env.push(Math.SQRT2 * rms(resid.subarray(p, p + w)));
+      expect(Math.max(...env.slice(0, 20))).toBeGreaterThan(0.8); // there at the start ...
+      expect(Math.max(...env.slice(-100))).toBeLessThan(0.1); // ... gone at the end
+      let steepest = 0;
+      for (let k = 1; k < env.length; k++) steepest = Math.max(steepest, Math.abs(env[k]! - env[k - 1]!));
+      expect(steepest).toBeLessThan(0.15); // no jump from one millisecond to the next
+    } finally {
+      wavetableBank.delete(98);
+    }
+  });
+});
+
 describe('Wavetable Oscillator edge cases', () => {
   it('stays finite with extreme settings and wild inputs', () => {
     const osc = make({ table: 6, position: 1, unison: 7, detune: 100, spread: 1, tune: 24, fine: 100, level: 1 });
