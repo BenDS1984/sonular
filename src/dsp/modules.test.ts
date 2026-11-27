@@ -120,7 +120,8 @@ describe('Oscillator', () => {
         osc.process(oscIn(pitchBuf), [false, true, true, true, true], [out], BLOCK_SIZE);
         if (b > 40) for (const v of out) peak = Math.max(peak, Math.abs(v));
       }
-      expect(peak, shape).toBeLessThan(1.1);
+      // A band-limited square rings about 9 % over its corners (Gibbs); anything bigger is a fault.
+      expect(peak, shape).toBeLessThan(1.2);
     }
   });
 
@@ -367,7 +368,8 @@ describe('Output and a full patch', () => {
     // Full level within the first 5 ms, the same as later on, and still panned hard left.
     expect(ms(0, 5, L) / ms(200, 400, L)).toBeGreaterThan(0.95);
     expect(ms(0, 5, R)).toBeLessThan(0.01 * ms(200, 400, L));
-    // Already at the tuned pitch (G4, +7 semitones), not gliding up from C4.
-    expect(estimateFrequency(L.subarray(0, SR / 10))).toBeCloseTo(261.6256 * 2 ** (7 / 12), 0);
+    // Already at the tuned pitch (G4, +7 semitones), not gliding up from C4 (the first 2 ms hold the
+    // anti-aliasing filter's start-up).
+    expect(estimateFrequency(L.subarray(SR / 500, SR / 10))).toBeCloseTo(261.6256 * 2 ** (7 / 12), 0);
   });
 });

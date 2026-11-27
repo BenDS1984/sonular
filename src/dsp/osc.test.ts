@@ -64,7 +64,7 @@ describe('Oscillator pulse width', () => {
       // The edges are smoothed over about a sample on each side, which moves the count by ~1%.
       expect(Math.abs(dutyOf(x) - pw), `pw ${pw}`).toBeLessThan(0.015);
       expect(Math.abs(mean(x)), `mean at pw ${pw}`).toBeLessThan(0.01);
-      expect(Math.max(...x.map(Math.abs)), `peak at pw ${pw}`).toBeLessThan(1.05);
+      expect(Math.max(...x.map(Math.abs)), `peak at pw ${pw}`).toBeLessThan(1.15); // Gibbs ringing of a band-limited pulse
     }
   });
 
@@ -145,6 +145,18 @@ describe('Oscillator FM', () => {
   });
 });
 
+describe('Oscillator aliasing', () => {
+  // Measured over everything up to 20 kHz (the part of the spectrum that is heard and drawn).
+  for (const [name, wave] of [['saw', 2], ['square', 3]] as const) {
+    for (const f of [1000.7, 4003.7, 8009.3, 11003.3]) {
+      it(`${name} at ${f} Hz stays below -62 dB up to 20 kHz`, () => {
+        const x = render(osc({ wave }), (SR / 2 + 65536) / SR, { pitch: Math.log2(f / C4) }).subarray(SR / 2, SR / 2 + 65536);
+        expect(aliasingDb(x, f, SR, 20000)).toBeLessThan(-62);
+      });
+    }
+  }
+});
+
 describe('Oscillator hard sync', () => {
   // A master whose period is a whole number of samples (100), so a synced output repeats exactly.
   const PERIOD = 100;
@@ -190,10 +202,13 @@ describe('Oscillator hard sync', () => {
       if (i >= start) plain[i - start] = 2 * ph - 1;
       ph = (ph + slave / SR) % 1;
     }
+    // The same saw running free: a smoothed reset must not add high-frequency content to it.
+    const free = highDb(render(osc({ wave: 2 }), (start + N) / SR, { pitch: Math.log2(slave / C4) }).subarray(start, start + N));
     const good = highDb(x);
     const bad = highDb(plain);
-    console.log(`[hard sync, power above 15 kHz] smoothed ${good.toFixed(1)} dB, plain reset ${bad.toFixed(1)} dB`);
-    expect(good).toBeLessThan(bad - 10);
+    console.log(`[hard sync, power above 15 kHz] smoothed ${good.toFixed(1)} dB, free-running ${free.toFixed(1)} dB, plain reset ${bad.toFixed(1)} dB`);
+    expect(good).toBeLessThan(free + 1.5);
+    expect(good).toBeLessThan(bad - 3);
   });
 
   it('never goes NaN with a noisy sync input', () => {
