@@ -74,6 +74,7 @@ so a desktop build could swap them out.
 | Sampler (playing a sample, 2026-11-25; nothing when no sample plays) | 0.9 | 0.04 % |
 | VCA (2026-11-27) | 0.8 | 0.03 % |
 | CV Mix (2026-11-27) | 0.6 | 0.02 % |
+| Wavetable (1 voice / 7 unison voices, 2026-11-27) | 5.5 / 19.2 | 0.21 % / 0.72 % |
 | Recorder (recording, 2026-11-18) | 1.0 | 0.04 % |
 
 In the browser on the user's laptop (CPU meter, peak), 2026-11-16:

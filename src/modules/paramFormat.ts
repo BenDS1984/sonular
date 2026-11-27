@@ -21,6 +21,10 @@ export function paramFormatter(spec: ParamSpec): (value: number) => string {
       return (v) => formatSemitones(v);
     case 'cents':
       return formatCents;
+    case 'cents-plain':
+      return (v) => `${Math.round(v)} ct`;
+    case 'integer':
+      return (v) => String(Math.round(v));
     case 'pan':
       return formatPan;
     case 'hz':

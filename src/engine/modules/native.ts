@@ -14,6 +14,7 @@ import { Scope } from './Scope';
 import { Sequencer } from './Sequencer';
 import { Spectrum } from './Spectrum';
 import { Vca } from './Vca';
+import { WavetableOsc } from './WavetableOsc';
 
 export const NATIVE_MODULES: Readonly<Record<string, ModuleFactory>> = {
   'native:clock': (_sr, transport) => new Clock(transport),
@@ -27,4 +28,5 @@ export const NATIVE_MODULES: Readonly<Record<string, ModuleFactory>> = {
   'native:spectrum': (sr) => new Spectrum(sr),
   'native:vca': (sr) => new Vca(sr),
   'native:recorder': () => new Recorder(),
+  'native:wavetable': (sr) => new WavetableOsc(sr),
 };

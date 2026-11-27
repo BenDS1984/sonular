@@ -6,6 +6,7 @@ import workletUrl from './worklet/processor.ts?worker&url';
 import type { DisplayLayoutEntry, EnginePatch, MeterLayoutEntry, RecordedAudio } from './core/types';
 import { DEFAULT_TEMPO } from './core/Transport';
 import { compileFaustPrograms } from './faustPrograms';
+import { loadWavetables } from './wavetables.svelte';
 import { PROCESSOR_NAME, type EngineStats, type FromEngine, type ToEngine } from './protocol';
 
 export type EngineStatus = 'off' | 'starting' | 'ready' | 'error';
@@ -82,7 +83,7 @@ export class AudioEngine {
     const latencyHint = typeof this.buffer === 'number' ? this.buffer / 1000 : this.buffer;
     const ctx = new AudioContext({ latencyHint });
     this.ctx = ctx;
-    const [programs] = await Promise.all([compileFaustPrograms(), ctx.audioWorklet.addModule(workletUrl)]);
+    const [programs, , tables] = await Promise.all([compileFaustPrograms(), ctx.audioWorklet.addModule(workletUrl), loadWavetables()]);
 
     const node = new AudioWorkletNode(ctx, PROCESSOR_NAME, {
       numberOfInputs: 0,
@@ -121,6 +122,7 @@ export class AudioEngine {
     node.onprocessorerror = () => this.events.onStatus?.('error', 'The audio engine crashed.');
 
     this.send({ type: 'init', faust: programs, tempo: this.tempo, limiter: this.limiter });
+    this.send({ type: 'wavetables', tables });
     await ready;
     node.connect(ctx.destination);
     if (ctx.state !== 'running') await ctx.resume();

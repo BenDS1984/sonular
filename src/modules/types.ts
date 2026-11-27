@@ -19,6 +19,10 @@ export type ParamFormat =
   | 'gain-db'
   | 'semitones'
   | 'cents'
+  /** A whole number of cents without a plus sign, e.g. "20 ct" (a spread, not a shift). */
+  | 'cents-plain'
+  /** A whole number, e.g. "5". */
+  | 'integer'
   | 'pan'
   | 'hz'
   | 'percent'

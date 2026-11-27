@@ -22,6 +22,9 @@ import { Scope } from '../engine/modules/Scope';
 import { Spectrum } from '../engine/modules/Spectrum';
 import { Sequencer } from '../engine/modules/Sequencer';
 import { Vca } from '../engine/modules/Vca';
+import { WavetableOsc } from '../engine/modules/WavetableOsc';
+import { buildWavetable, decodeWavetableFile, wavetableBank } from '../engine/core/wavetable';
+import { readdirSync } from 'node:fs';
 import { FaustDsp, type FaustMeta } from '../engine/faust/FaustDsp';
 
 const SR = 48000;
@@ -59,6 +62,21 @@ function msPerBlock(dsp: DspModule, transport?: Transport): number {
   }
   rounds.sort((a, b) => a - b);
   return rounds[3]!;
+}
+
+/** A Wavetable Oscillator with the given number of unison voices, the tables read from the wav files. */
+function wavetable(unison: number): WavetableOsc {
+  const dir = fileURLToPath(new URL('../wavetables/', import.meta.url));
+  for (const file of readdirSync(dir).filter((f) => f.endsWith('.wav'))) {
+    wavetableBank.set(buildWavetable(Number(file.slice(0, 2)), file, decodeWavetableFile(new Uint8Array(readFileSync(dir + file)))));
+  }
+  const w = new WavetableOsc(SR);
+  w.setParam('table', 1);
+  w.setParam('position', 0.5);
+  w.setParam('unison', unison);
+  w.setParam('spread', 0.5);
+  w.reset();
+  return w;
 }
 
 /** A scope with both inputs connected and a given time window. */
@@ -137,6 +155,8 @@ describe.skipIf(import.meta.env.MODE !== 'bench')('CPU cost per module', () => {
       ['Mixer (4 channels)', load('mixer')],
       ['Reverb', load('reverb')],
       ['Filter (low-pass, resonant)', load('filter', { cutoff: 800, resonance: 0.6 })],
+      ['Wavetable (1 voice)', wavetable(1)],
+      ['Wavetable (7 voices)', wavetable(7)],
       ['Output', load('output')],
       ['Clock', new Clock(transport)],
       ['Sequencer', new Sequencer()],

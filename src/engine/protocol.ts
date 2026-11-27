@@ -1,6 +1,7 @@
 /** Messages between the main thread and the engine running in the AudioWorklet. */
 import type { DisplayLayoutEntry, EnginePatch, MeterLayoutEntry, RecordedAudio } from './core/types';
 import type { FaustMeta } from './faust/FaustDsp';
+import type { Wavetable } from './core/wavetable';
 
 export const PROCESSOR_NAME = 'sonular-engine';
 
@@ -17,6 +18,8 @@ export type ToEngine =
   | { type: 'tempo'; bpm: number }
   /** The audio of a sample, by hash, for the modules that play it (right: null for mono). */
   | { type: 'sample'; hash: string; left: Float32Array; right: Float32Array | null; sampleRate: number }
+  /** The wavetables of the Wavetable Oscillator (built on the main thread from the wav files). */
+  | { type: 'wavetables'; tables: Wavetable[] }
   /** Master limiter on or off. */
   | { type: 'limiter'; on: boolean }
   | { type: 'run'; running: boolean };

@@ -2,6 +2,7 @@
  * AudioWorklet entry point: hosts one Engine for the whole patch.
  * Bundled separately by Vite (imported with `?worker&url`) and loaded via audioWorklet.addModule.
  */
+import { wavetableBank } from '../core/wavetable';
 import { Engine, type MasterMeters } from '../core/Engine';
 import { StallMeter } from '../core/StallMeter';
 import { WakeTone } from '../core/WakeTone';
@@ -116,6 +117,9 @@ class SonularProcessor extends AudioWorkletProcessor {
         break;
       case 'sample':
         this.engine?.addSample(msg.hash, { left: msg.left, right: msg.right, sampleRate: msg.sampleRate });
+        break;
+      case 'wavetables':
+        for (const table of msg.tables) wavetableBank.set(table);
         break;
       case 'tempo':
         this.engine?.setTempo(msg.bpm);
