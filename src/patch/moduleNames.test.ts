@@ -19,4 +19,11 @@ describe('module names', () => {
     expect(m).toEqual({ id: 'osc2', type: 'osc' });
     expect(moduleLabel(osc, m)).toBe('Oscillator 2');
   });
+
+  it('the Output is just "Output": no number, and a name from an old file is ignored', () => {
+    const out = { type: 'output', title: 'Output' } as ModuleDefinition;
+    expect(defaultTitle(out, { id: 'output1', type: 'output' })).toBe('Output');
+    expect(moduleLabel(out, { id: 'output1', type: 'output', name: 'Main' })).toBe('Output');
+    expect(moduleTooltip(out, { id: 'output1', type: 'output', name: 'Main' })).toBe('Output');
+  });
 });

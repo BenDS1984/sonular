@@ -147,7 +147,7 @@
   >
     <ModulePanel
       title={moduleLabel(def, module)}
-      rename={{
+      rename={module.type === 'output' ? undefined : {
         value: moduleLabel(def, module),
         placeholder: defaultTitle(def, module),
         tooltip: moduleTooltip(def, module),
