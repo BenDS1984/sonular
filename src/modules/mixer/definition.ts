@@ -11,11 +11,20 @@ export const mixer: ModuleDefinition = {
   version: 1,
   title: 'Mixer',
   category: 'Mixing',
-  description: 'Four channels with level, pan, mute and solo, summed to a stereo output.',
-  summary: 'Four channels with pan, mute and solo.',
+  description:
+    'Four stereo channels with level, pan, mute and solo, summed to a stereo output. Patch a mono source into the left input of a channel and place it with Pan; patch both inputs of a channel (L and R) for a stereo source, and the knob becomes Balance.',
+  summary: 'Four stereo channels with pan, mute and solo.',
   signal: 'audio',
   width: 464,
-  inputs: CHANNELS.map((ch) => ({ id: `in${ch}`, label: `in ${ch}`, signal: 'audio' as const })),
+  // The right inputs come last: the engine's channel order must keep the four old ones first.
+  inputs: [
+    ...CHANNELS.map((ch) => ({ id: `in${ch}`, label: `in ${ch}`, signal: 'audio' as const })),
+    ...CHANNELS.map((ch) => ({ id: `in${ch}R`, label: 'R', signal: 'audio' as const })),
+  ],
+  // Shown as pairs, one under each channel.
+  inputGroups: CHANNELS.map((ch) => [`in${ch}`, `in${ch}R`]),
+  // The Main strip above is this wide: the outputs sit under it.
+  outputsWidth: 97,
   outputs: [
     { id: 'outL', label: 'L', signal: 'audio' },
     { id: 'outR', label: 'R', signal: 'audio' },

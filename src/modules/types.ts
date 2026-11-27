@@ -82,6 +82,13 @@ export interface ModuleDefinition {
   /** Panel width in pixels. */
   width: number;
   inputs: PortSpec[];
+  /** Optional: input ids shown together as groups in the footer (display only; `inputs` keeps the engine order). */
+  inputGroups?: string[][];
+  /**
+   * Optional, with `inputGroups`: the width the outputs plate is centred in, so that the groups of
+   * inputs and the outputs line up with the columns of the panel above them (the Mixer's strips).
+   */
+  outputsWidth?: number;
   outputs: PortSpec[];
   params: ParamSpec[];
   /** Controls shown in the module body. */

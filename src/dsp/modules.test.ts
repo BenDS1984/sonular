@@ -181,9 +181,12 @@ describe('Oscillator', () => {
 describe('Mixer', () => {
   function mix(setup: (m: FaustDsp) => void, inputs: number[], seconds = 0.3) {
     const m = load('mixer');
+    // `inputs` are the four left/mono inputs; the right inputs (4-7) can be given too.
+    const sides = inputs.length === 8 ? inputs : [...inputs, 0, 0, 0, 0];
+    m.onConnectionsChanged(sides.map((v, i) => i < 4 || (inputs.length === 8 && v !== 0)));
     setup(m);
-    const ins = inputs.map((v) => new Float32Array(BLOCK_SIZE).fill(v));
-    const silent = inputs.map((v) => v === 0);
+    const ins = sides.map((v) => new Float32Array(BLOCK_SIZE).fill(v));
+    const silent = sides.map((v) => v === 0);
     const L = new Float32Array(BLOCK_SIZE);
     const R = new Float32Array(BLOCK_SIZE);
     const blocks = Math.ceil((seconds * SR) / BLOCK_SIZE);
@@ -226,6 +229,52 @@ describe('Mixer', () => {
     expect(two.L).toBeCloseTo(0.6 * Math.SQRT1_2, 3);
     const muted = mix((m) => (m.setParam('solo2', 1), m.setParam('mute2', 1)), [0.2, 0.4, 0.4, 0]);
     expect(muted.L).toBeCloseTo(0, 3);
+  });
+
+  describe('with stereo sources (both inputs of a channel patched)', () => {
+    it('keeps the sides of a stereo source apart', () => {
+      const r = mix(() => {}, [0.5, 0, 0, 0, 0.2, 0, 0, 0]);
+      expect(r.L).toBeCloseTo(0.5 * Math.SQRT1_2, 3);
+      expect(r.R).toBeCloseTo(0.2 * Math.SQRT1_2, 3);
+    });
+
+    it('a mono source (right input unpatched) is as before: both sides alike', () => {
+      const r = mix(() => {}, [0.5, 0, 0, 0]);
+      expect(r.L).toBeCloseTo(r.R, 5);
+    });
+
+    it('balance: the far side fades out, the near side stays', () => {
+      const left = mix((m) => m.setParam('pan1', -1), [0.5, 0, 0, 0, 0.2, 0, 0, 0]);
+      expect(left.L).toBeCloseTo(0.5, 3);
+      expect(left.R).toBeCloseTo(0, 3);
+      const right = mix((m) => m.setParam('pan1', 1), [0.5, 0, 0, 0, 0.2, 0, 0, 0]);
+      expect(right.L).toBeCloseTo(0, 3);
+      expect(right.R).toBeCloseTo(0.2, 3);
+    });
+
+    it('sums stereo and mono channels side by side, with level and mute for both sides', () => {
+      const r = mix(
+        (m) => {
+          m.setParam('gain1', 0.5);
+          m.setParam('mute3', 1);
+        },
+        [0.4, 0.2, 0.9, 0, 0.2, 0, 0.9, 0],
+      );
+      // L: ch1 0.4·0.5 + ch2 0.2 (mono) ; R: ch1 0.2·0.5 + ch2 0.2 ; channel 3 muted
+      expect(r.L).toBeCloseTo((0.2 + 0.2) * Math.SQRT1_2, 3);
+      expect(r.R).toBeCloseTo((0.1 + 0.2) * Math.SQRT1_2, 3);
+    });
+
+    it('meters the louder side of a channel', () => {
+      const r = mix(() => {}, [0.1, 0, 0, 0, 0.5, 0, 0, 0]);
+      expect(r.meter('meter1')).toBeCloseTo(0.5, 2);
+    });
+
+    it('mutes and solos a stereo channel as a whole', () => {
+      const r = mix((m) => m.setParam('solo2', 1), [0.4, 0.2, 0, 0, 0.4, 0.3, 0, 0]);
+      expect(r.L).toBeCloseTo(0.2 * Math.SQRT1_2, 3);
+      expect(r.R).toBeCloseTo(0.3 * Math.SQRT1_2, 3);
+    });
   });
 
   it('keeps running with nothing on its outputs, so its meters move', () => {

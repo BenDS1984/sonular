@@ -3,6 +3,7 @@
   import Toggle from '../../ui/components/Toggle.svelte';
   import ParamKnob from '../ParamKnob.svelte';
   import { meterValue } from '../../engine/engine.svelte';
+  import { patch } from '../../patch/patch.svelte';
   import type { ModulePanelProps } from '../types';
 
   let { module, def }: ModulePanelProps = $props();
@@ -10,6 +11,9 @@
   const CHANNELS = [1, 2, 3, 4];
   // The meters are as tall as the two knobs of a strip.
   const METER_HEIGHT = 132;
+
+  /** A channel with both inputs patched is stereo: its knob then moves the whole picture (Balance). */
+  const isStereo = (ch: number) => patch.cables.some((c) => c.to.module === module.id && c.to.port === `in${ch}R`);
 </script>
 
 <div class="mixer">
@@ -18,7 +22,7 @@
       <div class="body">
         <div class="knobs">
           <ParamKnob {module} {def} param={`gain${ch}`} size="sm" label={`Ch ${ch}`} />
-          <ParamKnob {module} {def} param={`pan${ch}`} size="sm" />
+          <ParamKnob {module} {def} param={`pan${ch}`} size="sm" label={isStereo(ch) ? 'Balance' : undefined} />
         </div>
         <Meter level={meterValue(module.id, `meter${ch}`)} height={METER_HEIGHT} label={`Channel ${ch} level`} />
       </div>

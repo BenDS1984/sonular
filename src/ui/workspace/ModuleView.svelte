@@ -164,20 +164,26 @@
     >
       <def.panel {module} {def} />
       {#snippet ports()}
-        <div class="group">
-          {#each def.inputs as p (p.id)}
-            <Port
-              kind="in"
-              signal={p.signal}
-              label={p.label}
-              moduleId={module.id}
-              portId={p.id}
-              connected={connected(p.id, 'in')}
-              target={target(p.id, 'in')}
-              active={active(p.id)}
-            />
+        <div class="inputs" class:aligned={!!def.inputGroups}>
+          {#each def.inputGroups ?? [def.inputs.map((p) => p.id)] as ids (ids.join())}
+            <div class="group">
+              {#each ids as id (id)}
+                {@const p = def.inputs.find((i) => i.id === id)!}
+                <Port
+                  kind="in"
+                  signal={p.signal}
+                  label={p.label}
+                  moduleId={module.id}
+                  portId={p.id}
+                  connected={connected(p.id, 'in')}
+                  target={target(p.id, 'in')}
+                  active={active(p.id)}
+                />
+              {/each}
+            </div>
           {/each}
         </div>
+        <div class="outs" class:aligned={!!def.outputsWidth} style:width={def.outputsWidth ? `${def.outputsWidth}px` : undefined}>
         <div class="group" class:plate={def.outputs.length > 0}>
           {#each def.outputs as p (p.id)}
             <Port
@@ -192,6 +198,7 @@
             />
           {/each}
         </div>
+        </div>
       {/snippet}
     </ModulePanel>
   </div>
@@ -205,6 +212,24 @@
   .module-view.hidden {
     visibility: hidden;
     pointer-events: none;
+  }
+  .inputs {
+    display: flex;
+    gap: var(--space-2);
+  }
+  /* With groups, each group takes an equal share and centres its jacks, like the columns of a panel above. */
+  .inputs.aligned {
+    flex: 1;
+    gap: var(--space-2);
+  }
+  .inputs.aligned .group {
+    flex: 1;
+    justify-content: center;
+  }
+  .outs.aligned {
+    display: flex;
+    justify-content: center;
+    flex: none;
   }
   .group {
     display: flex;

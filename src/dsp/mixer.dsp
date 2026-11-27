@@ -1,10 +1,16 @@
-// Mixer: four mono channels with level, pan (−3 dB equal-power law), mute and solo, summed to stereo.
+// Mixer: four stereo channels with level, pan/balance (−3 dB equal-power law), mute and solo,
+// summed to stereo.
 //
-// Inputs 0-3: channels 1-4. Outputs 0/1: left/right.
+// Inputs 0-3: channels 1-4 (left, or the one input of a mono source). Inputs 4-7: the right side of
+// channels 1-4; while unpatched it is the same as the left input (declared normal), so a mono
+// source is simply placed with Pan, exactly as before. A stereo source (both patched) keeps its
+// own picture and the same knob moves it left or right (balance: the far side fades out).
+// Outputs 0/1: left/right.
 // Meters (peak followers): meter1..meter4 per channel (post-fader), mainL / mainR.
 
 declare name "mixer";
 declare tail "0";
+declare normal "4:0,5:1,6:2,7:3";
 declare observer "1"; // keeps running with nothing on its outputs, so the panel meters move
 
 import("stdfaust.lib");
@@ -27,8 +33,10 @@ panR(pan) = sin((pan + 1) * ma.PI / 4) : smo;
 
 // Groups are parenthesised for readability. (Faust priorities: `~` > `,` > `:` > `<:`/`:>`.)
 // `attach(a, b)` has two inputs, so a meter is attached with `_ <: attach(_, peak : meter)`.
-channel(gain, mute, solo, pan, meter) = (*(level) : (_ <: attach(_, peak : meter))) <: (*(panL(pan)), *(panR(pan)))
+channel(gain, mute, solo, pan, meter) = (*(level), *(level)) : meterBoth(meter) : (*(panL(pan)), *(panR(pan)))
 with {
+  // The meter shows the louder of the two sides.
+  meterBoth(m) = si.bus(2) <: (_, _, ((abs, abs) : max : peak : m)) : (_, attach);
   // While any channel is soloed, only the soloed channels are heard (mute still silences a soloed one).
   audible = max(solo, 1 - anySolo);
   level = gain * (1 - mute) * audible : smo;
@@ -54,4 +62,5 @@ main = hslider("main", 1, 0, 2, 0.0001) : smo;
 meterL = _ <: attach(_, peak : vbargraph("mainL", 0, 4));
 meterR = _ <: attach(_, peak : vbargraph("mainR", 0, 4));
 
-process = ((ch1, ch2, ch3, ch4) :> (*(main), *(main))) : (meterL, meterR);
+// Inputs arrive as four lefts then four rights; each channel takes its own pair.
+process = ro.interleave(4, 2) : ((ch1, ch2, ch3, ch4) :> (*(main), *(main))) : (meterL, meterR);
