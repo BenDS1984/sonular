@@ -136,7 +136,7 @@
   }
 </script>
 
-<div class="knob" class:disabled style:--knob-accent={`var(--signal-${signal})`} title={compact && label ? `${label}: ${text}` : undefined}>
+<div class="knob" class:disabled class:compact style:--knob-accent={`var(--signal-${signal})`} title={compact && label ? `${label}: ${text}` : undefined}>
   {#if label && !compact}<div class="label">{label}</div>{/if}
   <div
     class="dial"
@@ -249,6 +249,16 @@
   .label.under {
     min-width: 52px;
     text-align: center;
+  }
+  /* Compact: the name and the value share one fixed-width slot, so a longer value (like "−12.5 dB")
+     never widens the knob and nudges what sits beside it. */
+  .knob.compact .value,
+  .knob.compact .label.under {
+    box-sizing: border-box;
+    width: 52px;
+    min-width: 0;
+    display: flex;
+    justify-content: center;
   }
   .value.rest {
     color: var(--text-default);
