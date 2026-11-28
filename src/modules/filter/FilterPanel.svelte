@@ -76,9 +76,9 @@
     onchange={(v) => (module.params.type = Number(v))}
   />
   <div class="row">
-    <ParamKnob {module} {def} param="cutoff" />
-    <ParamKnob {module} {def} param="resonance" />
-    <ParamKnob {module} {def} param="mod" />
+    <ParamKnob {module} {def} param="cutoff" compact />
+    <ParamKnob {module} {def} param="resonance" compact />
+    <ParamKnob {module} {def} param="mod" compact />
   </div>
 </div>
 
