@@ -10,11 +10,11 @@ export const wavetable: ModuleDefinition = {
     'Glides through a table of waves: Position moves from the first wave to the last, and the position input lets an LFO or an Envelope do it for you. Unison stacks up to seven voices; Detune spreads their pitch and Spread places them left to right. The screen shows the table in 2D (the wave you hear) or 3D (all waves in a row). The pitch input sets the note, tune bends it.',
   summary: 'Glides through a table of waves, with unison and stereo spread.',
   signal: 'audio',
-  width: 264,
+  width: 204,
   inputs: [
     { id: 'pitch', label: 'pitch', signal: 'pitch' },
     { id: 'tune', label: 'tune', signal: 'cv' },
-    { id: 'position', label: 'position', signal: 'cv' },
+    { id: 'position', label: 'pos', signal: 'cv' },
   ],
   outputs: [
     { id: 'outL', label: 'L', signal: 'audio' },

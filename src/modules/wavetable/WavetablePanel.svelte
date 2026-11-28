@@ -2,11 +2,13 @@
   import { engineState, meterValue } from '../../engine/engine.svelte';
   import { loadWavetables, wavetableList } from '../../engine/wavetables.svelte';
   import ParamKnob from '../ParamKnob.svelte';
-  import ParamSlider from '../ParamSlider.svelte';
   import type { ModulePanelProps } from '../types';
   import { drawTable } from './drawTable';
 
   let { module, def }: ModulePanelProps = $props();
+
+  /** Room at the top of the screen for the table name and the 2D/3D switch. */
+  const INSET = 24;
 
   void loadWavetables();
 
@@ -43,47 +45,45 @@
       soft: css.getPropertyValue('--signal-audio-soft').trim() || '#ffd08a',
       grid: css.getPropertyValue('--border-subtle').trim() || '#474d57',
       bg: css.getPropertyValue('--surface-inset').trim() || '#0c0d10',
-    });
+    }, INSET);
   });
 </script>
 
 <div class="wt">
-  <!-- The table screen and its strip (previous, name, next, 2D/3D) are one piece, as in the Oscillator. -->
+  <!-- One screen: the table, its name with previous/next, and the 2D/3D switch sit on it. -->
   <div class="screenbox lcd">
     <div class="screen" bind:clientWidth={width} bind:clientHeight={height}>
       <canvas bind:this={canvas} style:width={`${width}px`} style:height={`${height}px`} aria-label="Wavetable screen"></canvas>
-    </div>
-    <div class="strip">
-      <button type="button" class="step" aria-label="Previous table" title="Previous table" onclick={() => step(-1)}>◀</button>
-      <span class="name" title="Table">{table?.name ?? 'Loading…'}</span>
-      <button type="button" class="step" aria-label="Next table" title="Next table" onclick={() => step(1)}>▶</button>
-      <span class="sep" aria-hidden="true"></span>
-      <div class="view" role="radiogroup" aria-label="View">
-        {#each ['2D', '3D'] as label, i (label)}
-          <button
-            type="button"
-            role="radio"
-            aria-checked={(i === 1) === view3d}
-            class:selected={(i === 1) === view3d}
-            title={i === 0 ? 'The wave you hear' : 'All waves of the table in a row'}
-            onclick={() => (module.params.view = i)}
-          >
-            {label}
-          </button>
-        {/each}
+      <div class="bar">
+        <div class="pick">
+          <button type="button" class="step" aria-label="Previous table" title="Previous table" onclick={() => step(-1)}>◀</button>
+          <span class="name" title="Table">{table?.name ?? 'Loading…'}</span>
+          <button type="button" class="step" aria-label="Next table" title="Next table" onclick={() => step(1)}>▶</button>
+        </div>
+        <div class="view" role="radiogroup" aria-label="View">
+          {#each ['2D', '3D'] as label, i (label)}
+            <button
+              type="button"
+              role="radio"
+              aria-checked={(i === 1) === view3d}
+              class:selected={(i === 1) === view3d}
+              title={i === 0 ? 'The wave you hear' : 'All waves of the table in a row'}
+              onclick={() => (module.params.view = i)}
+            >
+              {label}
+            </button>
+          {/each}
+        </div>
       </div>
     </div>
   </div>
-  <div class="controls">
-    <div class="knobs">
-      <ParamKnob {module} {def} param="position" />
-      <ParamKnob {module} {def} param="tune" />
-      <ParamKnob {module} {def} param="fine" />
-      <ParamKnob {module} {def} param="unison" />
-      <ParamKnob {module} {def} param="detune" disabled={!multi} />
-      <ParamKnob {module} {def} param="spread" disabled={!multi} />
-    </div>
-    <ParamSlider {module} {def} param="level" height={118} />
+  <div class="knobs">
+    <ParamKnob {module} {def} param="position" compact />
+    <ParamKnob {module} {def} param="tune" compact />
+    <ParamKnob {module} {def} param="fine" compact />
+    <ParamKnob {module} {def} param="unison" compact />
+    <ParamKnob {module} {def} param="detune" compact disabled={!multi} />
+    <ParamKnob {module} {def} param="spread" compact disabled={!multi} />
   </div>
 </div>
 
@@ -99,20 +99,38 @@
     overflow: hidden;
   }
   .screen {
-    height: 124px;
+    position: relative;
+    height: 112px;
   }
   canvas {
     display: block;
   }
-  .strip {
+  /* The controls on the screen: a thin bar along the top, above the glass. */
+  .bar {
+    position: absolute;
+    z-index: 1;
+    inset: 3px 3px auto 3px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 4px;
+  }
+  .pick,
+  .view {
     display: flex;
     align-items: center;
-    gap: 2px;
-    padding: 2px;
-    border-top: 2px solid var(--border-subtle);
-  }
-  .strip button {
+    gap: 1px;
     height: 18px;
+    padding: 1px;
+    border-radius: 9px;
+    background: rgb(12 13 16 / 0.72);
+    box-shadow: inset 0 0 0 1px var(--border-subtle);
+  }
+  .pick {
+    min-width: 0;
+  }
+  .bar button {
+    height: 16px;
     padding: 0;
     border: 1px solid transparent;
     border-radius: 8px;
@@ -121,15 +139,16 @@
     font-size: var(--text-xs);
     cursor: pointer;
   }
-  .strip button:hover {
+  .bar button:hover {
     color: var(--text-default);
   }
   .step {
-    width: 26px;
+    width: 18px;
   }
   .name {
-    flex: 1;
     min-width: 0;
+    max-width: 64px;
+    padding: 0 2px;
     text-align: center;
     font-size: var(--text-xs);
     color: var(--signal-audio-soft);
@@ -137,36 +156,18 @@
     overflow: hidden;
     text-overflow: ellipsis;
   }
-  .sep {
-    align-self: stretch;
-    width: 2px;
-    margin: 0 2px;
-    background: var(--border-subtle);
-  }
-  .view {
-    display: flex;
-    gap: 2px;
-  }
   .view button {
-    width: 34px;
+    width: 26px;
   }
   .view button.selected {
     background: var(--signal-audio-bg);
     border-color: var(--signal-audio);
     color: var(--signal-audio-soft);
   }
-  .controls {
-    /* Three knob columns and the Level slider. */
-    display: grid;
-    grid-template-columns: 3fr 1fr;
-    align-items: start;
-    justify-items: center;
-  }
   .knobs {
     display: grid;
-    width: 100%;
     justify-items: center;
     grid-template-columns: repeat(3, 1fr);
-    row-gap: 5px;
+    row-gap: var(--space-2);
   }
 </style>

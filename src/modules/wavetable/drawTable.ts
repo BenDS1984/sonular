@@ -68,9 +68,14 @@ export function drawTable(
   W: number,
   H: number,
   c: TableColors,
+  /** Height kept free at the top for the controls that sit on the screen. */
+  inset = 0,
 ): void {
   ctx.clearRect(0, 0, W, H);
   if (!table) return;
+  ctx.save();
+  ctx.translate(0, inset);
+  H -= inset;
   const f = Math.max(0, Math.min(1, position)) * (table.frames - 1);
   ctx.lineJoin = 'round';
 
@@ -104,6 +109,7 @@ export function drawTable(
     ctx.strokeStyle = c.line;
     ctx.stroke();
     drawScrub(ctx, position, W, H, c);
+    ctx.restore();
     return;
   }
 
@@ -138,4 +144,5 @@ export function drawTable(
   one((x) => waveAt(table, f, x), f, c.soft, 2, 1);
   for (; q >= 0; q--) one((x) => waveAt(table, q, x), q, c.line, 1, faint(q));
   drawScrub(ctx, position, W, H, c);
+  ctx.restore();
 }

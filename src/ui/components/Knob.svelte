@@ -34,6 +34,11 @@
     format?: (value: number) => string;
     signal?: SignalType;
     disabled?: boolean;
+    /**
+     * One line under the dial instead of two: the name, which turns into the value while the knob is
+     * being turned. (Saves a row; the value is only visible while turning.)
+     */
+    compact?: boolean;
     onchange?: (value: number) => void;
   }
 
@@ -51,6 +56,7 @@
     format,
     signal = 'audio',
     disabled = false,
+    compact = false,
     onchange,
   }: Props = $props();
 
@@ -130,8 +136,8 @@
   }
 </script>
 
-<div class="knob" class:disabled style:--knob-accent={`var(--signal-${signal})`}>
-  {#if label}<div class="label">{label}</div>{/if}
+<div class="knob" class:disabled style:--knob-accent={`var(--signal-${signal})`} title={compact && label ? `${label}: ${text}` : undefined}>
+  {#if label && !compact}<div class="label">{label}</div>{/if}
   <div
     class="dial"
     class:active={dragging}
@@ -170,7 +176,15 @@
       />
     </svg>
   </div>
-  <div class="value" class:active={dragging}>{text}</div>
+  {#if compact}
+    {#if dragging || !label}
+      <div class="value active" class:rest={!dragging}>{text}</div>
+    {:else}
+      <div class="label under">{label}</div>
+    {/if}
+  {:else}
+    <div class="value" class:active={dragging}>{text}</div>
+  {/if}
 </div>
 
 <style>
@@ -231,6 +245,13 @@
     color: var(--text-secondary);
     user-select: none;
     white-space: nowrap;
+  }
+  .label.under {
+    min-width: 52px;
+    text-align: center;
+  }
+  .value.rest {
+    color: var(--text-default);
   }
   .value {
     min-width: 52px;

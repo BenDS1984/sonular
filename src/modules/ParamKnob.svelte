@@ -15,9 +15,11 @@
     label?: string;
     signal?: SignalType;
     disabled?: boolean;
+    /** The name sits under the knob and turns into the value while it is turned. */
+    compact?: boolean;
   }
 
-  let { module, def, param, size = 'md', label, signal, disabled = false }: Props = $props();
+  let { module, def, param, size = 'md', label, signal, disabled = false, compact = false }: Props = $props();
 
   const spec = $derived(def.params.find((p) => p.id === param));
   const format = $derived(spec ? paramFormatter(spec) : undefined);
@@ -34,6 +36,7 @@
     bipolar={spec.bipolar ?? false}
     {size}
     {disabled}
+    {compact}
     label={label ?? spec.label}
     {format}
     signal={signal ?? def.signal}
