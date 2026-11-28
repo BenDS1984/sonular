@@ -9,7 +9,7 @@
   let { module, def }: ModulePanelProps = $props();
 
   const W = 240;
-  const H = 120;
+  const H = 142;
   const MARGIN = 4;
   const C = SCOPE_COLUMNS;
 
@@ -79,8 +79,8 @@
     </div>
   </div>
   <div class="row">
-    <ParamKnob {module} {def} param="time" />
-    <ParamKnob {module} {def} param="scale" />
+    <ParamKnob {module} {def} param="time" compact />
+    <ParamKnob {module} {def} param="scale" compact />
     <div class="trigger">
       <Segmented
         value={trigger}

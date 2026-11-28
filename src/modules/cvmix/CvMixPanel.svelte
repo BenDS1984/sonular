@@ -13,9 +13,9 @@
 
 <div class="cvmix">
   <div class="row">
-    <ParamKnob {module} {def} param="level1" />
-    <ParamKnob {module} {def} param="level2" />
-    <ParamKnob {module} {def} param="level3" />
+    <ParamKnob {module} {def} param="level1" compact />
+    <ParamKnob {module} {def} param="level2" compact />
+    <ParamKnob {module} {def} param="level3" compact />
   </div>
   <div class="polarity">
     <span>Polarity</span>
