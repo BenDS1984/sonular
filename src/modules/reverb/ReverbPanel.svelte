@@ -5,18 +5,19 @@
   let { module, def }: ModulePanelProps = $props();
 </script>
 
-<div class="grid">
-  <ParamKnob {module} {def} param="size" />
-  <ParamKnob {module} {def} param="predelay" />
-  <ParamKnob {module} {def} param="damping" />
-  <ParamKnob {module} {def} param="mix" />
+<div class="knobs">
+  <ParamKnob {module} {def} param="size" compact />
+  <ParamKnob {module} {def} param="predelay" compact />
+  <ParamKnob {module} {def} param="damping" compact />
+  <ParamKnob {module} {def} param="mix" compact />
 </div>
 
 <style>
-  .grid {
+  .knobs {
     display: grid;
-    grid-template-columns: 1fr 1fr;
+    /* Two rows of two knobs, naming under the knob. */
+    grid-template-columns: repeat(2, 1fr);
     justify-items: center;
-    gap: var(--space-3);
+    row-gap: var(--space-2);
   }
 </style>
