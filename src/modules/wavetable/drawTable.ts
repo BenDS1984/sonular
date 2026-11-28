@@ -34,31 +34,6 @@ function trace(ctx: CanvasRenderingContext2D, fn: (x: number) => number, ox: num
   }
 }
 
-/** A thin bar along the bottom with a marker: where in the table the sound is (follows an LFO on the position input). */
-function drawScrub(ctx: CanvasRenderingContext2D, position: number, W: number, H: number, c: TableColors): void {
-  const x0 = 8;
-  const x1 = W - 8;
-  const y = H - 7;
-  ctx.lineCap = 'round';
-  ctx.lineWidth = 3;
-  ctx.strokeStyle = c.grid;
-  ctx.beginPath();
-  ctx.moveTo(x0, y);
-  ctx.lineTo(x1, y);
-  ctx.stroke();
-  const x = x0 + (x1 - x0) * Math.max(0, Math.min(1, position));
-  ctx.strokeStyle = c.line;
-  ctx.beginPath();
-  ctx.moveTo(x0, y);
-  ctx.lineTo(x, y);
-  ctx.stroke();
-  ctx.fillStyle = c.soft;
-  ctx.beginPath();
-  ctx.arc(x, y, 3.5, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.lineCap = 'butt';
-}
-
 /** `position` is 0..1 along the table; width and height are in CSS pixels (the context is already scaled). */
 export function drawTable(
   ctx: CanvasRenderingContext2D,
@@ -108,7 +83,6 @@ export function drawTable(
     ctx.lineWidth = 2;
     ctx.strokeStyle = c.line;
     ctx.stroke();
-    drawScrub(ctx, position, W, H, c);
     ctx.restore();
     return;
   }
@@ -119,10 +93,10 @@ export function drawTable(
   const amp = H * 0.13;
   const w = W * 0.72;
   const dx = (W - w - 16) / Math.max(1, table.frames - 1);
-  const dy = (H - 2 * amp - 24) / Math.max(1, table.frames - 1);
+  const dy = (H - 2 * amp - 15) / Math.max(1, table.frames - 1);
   const one = (fn: (x: number) => number, q: number, color: string, lw: number, alpha: number) => {
     const ox = 8 + q * dx;
-    const oy = H - amp - 17 - q * dy;
+    const oy = H - amp - 8 - q * dy;
     trace(ctx, fn, ox, oy, w, amp, 120);
     ctx.save();
     ctx.lineTo(ox + w, oy + amp + dy);
@@ -143,6 +117,5 @@ export function drawTable(
   for (; q > f; q--) one((x) => waveAt(table, q, x), q, c.line, 1, faint(q));
   one((x) => waveAt(table, f, x), f, c.soft, 2, 1);
   for (; q >= 0; q--) one((x) => waveAt(table, q, x), q, c.line, 1, faint(q));
-  drawScrub(ctx, position, W, H, c);
   ctx.restore();
 }
