@@ -8,7 +8,7 @@
   let { module }: ModulePanelProps = $props();
 
   const W = 376;
-  const H = 150;
+  const H = 236;
   const B = SPECTRUM_BANDS;
   /** The picture shows this many dB below the top. */
   const range = 90;
