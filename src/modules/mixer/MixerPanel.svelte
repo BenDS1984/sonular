@@ -21,8 +21,8 @@
     <div class="strip">
       <div class="body">
         <div class="knobs">
-          <ParamKnob {module} {def} param={`gain${ch}`} size="sm" label={`Ch ${ch}`} />
-          <ParamKnob {module} {def} param={`pan${ch}`} size="sm" label={isStereo(ch) ? 'Balance' : undefined} />
+          <ParamKnob {module} {def} param={`gain${ch}`} size="md" compact label={`Ch ${ch}`} />
+          <ParamKnob {module} {def} param={`pan${ch}`} size="md" compact label={isStereo(ch) ? 'Balance' : undefined} />
         </div>
         <Meter level={meterValue(module.id, `meter${ch}`)} height={METER_HEIGHT} label={`Channel ${ch} level`} />
       </div>
@@ -47,7 +47,7 @@
   <div class="strip main">
     <div class="body">
       <div class="knobs">
-        <ParamKnob {module} {def} param="main" />
+        <ParamKnob {module} {def} param="main" compact />
       </div>
       <div class="meters">
         <Meter level={meterValue(module.id, 'mainL')} height={METER_HEIGHT} label="Main left" />
