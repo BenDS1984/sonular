@@ -16,7 +16,7 @@
   <!-- One screen: the wave, with the wave choice on it along the top. -->
   <div class="screenbox lcd">
     <div class="screen">
-      <WaveDisplay {wave} pulseWidth={module.params.pw ?? 0.5} amplitude={Math.min(1, (module.params.level ?? 0) / 0.8)} height={54} bare />
+      <WaveDisplay {wave} pulseWidth={module.params.pw ?? 0.5} amplitude={0.7 / 0.8} height={54} bare />
       <div class="bar">
         <div class="choice" role="radiogroup" aria-label="Waveform">
           {#each WAVEFORM_OPTIONS as opt (opt.value)}
@@ -40,7 +40,6 @@
     <ParamKnob {module} {def} param="fine" compact />
     <ParamKnob {module} {def} param="pw" compact disabled={!isSquare} />
     <ParamKnob {module} {def} param="fm" compact />
-    <ParamKnob {module} {def} param="level" compact />
   </div>
 </div>
 
@@ -101,7 +100,7 @@
   .knobs {
     display: grid;
     justify-items: center;
-    grid-template-columns: repeat(3, 1fr);
+    grid-template-columns: repeat(2, 1fr);
     row-gap: var(--space-2);
   }
 </style>

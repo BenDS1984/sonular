@@ -26,7 +26,6 @@ export const oscillator: ModuleDefinition = {
     { id: 'fine', label: 'Fine', min: -100, max: 100, default: 0, bipolar: true, format: 'cents' },
     { id: 'pw', label: 'Width', min: 0.05, max: 0.95, default: 0.5, format: 'percent' },
     { id: 'fm', label: 'FM', min: 0, max: 4, default: 0, format: 'octaves' },
-    { id: 'level', label: 'Level', min: 0, max: 1, default: 0.7, format: 'gain-db' },
   ],
   panel: OscillatorPanel,
   engine: 'faust:osc',
