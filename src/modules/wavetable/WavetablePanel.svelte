@@ -27,6 +27,33 @@
     if (tables.length) module.params.table = tables[(index + d + tables.length) % tables.length]!.id;
   }
 
+  let open = $state(false);
+  let list: HTMLDivElement | undefined = $state();
+
+  function choose(tableId: number) {
+    module.params.table = tableId;
+    open = false;
+  }
+
+  // Close the list on a click anywhere else, or on Escape.
+  $effect(() => {
+    if (!open) return;
+    list?.querySelector<HTMLElement>('[aria-selected="true"]')?.scrollIntoView({ block: 'nearest' });
+    const away = (e: PointerEvent) => {
+      const t = e.target as Node;
+      if (!list?.contains(t) && !(t as HTMLElement).closest?.('.name')) open = false;
+    };
+    const esc = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') open = false;
+    };
+    window.addEventListener('pointerdown', away, true);
+    window.addEventListener('keydown', esc);
+    return () => {
+      window.removeEventListener('pointerdown', away, true);
+      window.removeEventListener('keydown', esc);
+    };
+  });
+
   let canvas: HTMLCanvasElement | undefined = $state();
   let width = $state(0);
   let height = $state(0);
@@ -57,7 +84,9 @@
       <div class="bar">
         <div class="pick">
           <button type="button" class="step" aria-label="Previous table" title="Previous table" onclick={() => step(-1)}>◀</button>
-          <span class="name" title="Table">{table?.name ?? 'Loading…'}</span>
+          <button type="button" class="name" title="Choose a table" aria-haspopup="listbox" aria-expanded={open} onclick={() => (open = !open)}>
+            {table?.name ?? 'Loading…'}
+          </button>
           <button type="button" class="step" aria-label="Next table" title="Next table" onclick={() => step(1)}>▶</button>
         </div>
         <div class="view" role="radiogroup" aria-label="View">
@@ -75,6 +104,15 @@
           {/each}
         </div>
       </div>
+      {#if open}
+        <div class="list" role="listbox" aria-label="Tables" bind:this={list} onwheel={(e) => e.stopPropagation()}>
+          {#each tables as t (t.id)}
+            <button type="button" role="option" aria-selected={t.id === table?.id} class:selected={t.id === table?.id} onclick={() => choose(t.id)}>
+              {t.name}
+            </button>
+          {/each}
+        </div>
+      {/if}
     </div>
   </div>
   <div class="knobs">
@@ -96,7 +134,6 @@
   .screenbox {
     background: var(--surface-inset);
     border-radius: var(--radius-lg);
-    overflow: hidden;
   }
   .screen {
     position: relative;
@@ -104,6 +141,7 @@
   }
   canvas {
     display: block;
+    border-radius: var(--radius-lg);
   }
   /* The controls on the screen: a thin bar along the top, above the glass. */
   .bar {
@@ -145,7 +183,8 @@
   .step {
     width: 18px;
   }
-  .name {
+  .bar button.name {
+    width: auto;
     min-width: 0;
     max-width: 64px;
     padding: 0 2px;
@@ -155,6 +194,40 @@
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
+  }
+  .list {
+    position: absolute;
+    z-index: 2;
+    top: 25px;
+    left: 3px;
+    width: 96px;
+    max-height: 108px; /* the bottom reaches about half way down the module */
+    overflow-y: auto;
+    padding: 2px;
+    border-radius: var(--radius-md);
+    background: var(--surface-inset);
+    box-shadow: inset 0 0 0 1px var(--border-subtle), 0 2px 8px rgb(0 0 0 / 0.5);
+  }
+  .list button {
+    display: block;
+    width: 100%;
+    height: 18px;
+    padding: 0 6px;
+    border: 0;
+    border-radius: 4px;
+    background: transparent;
+    color: var(--text-muted);
+    font-size: var(--text-xs);
+    text-align: left;
+    white-space: nowrap;
+    cursor: pointer;
+  }
+  .list button:hover {
+    color: var(--text-default);
+    background: var(--signal-audio-bg);
+  }
+  .list button.selected {
+    color: var(--signal-audio-soft);
   }
   .view button {
     width: 26px;

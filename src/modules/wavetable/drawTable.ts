@@ -58,14 +58,9 @@ export function drawTable(
     ctx.lineWidth = 1;
     ctx.strokeStyle = c.grid;
     ctx.beginPath();
-    for (let i = 1; i < 4; i++) {
-      ctx.moveTo(0, (H * i) / 4);
-      ctx.lineTo(W, (H * i) / 4);
-    }
-    for (let i = 1; i < 8; i++) {
-      ctx.moveTo((W * i) / 8, 0);
-      ctx.lineTo((W * i) / 8, H);
-    }
+    // One centre line, where the wave crosses zero.
+    ctx.moveTo(0, H / 2 - 4);
+    ctx.lineTo(W, H / 2 - 4);
     ctx.stroke();
     const amp = H * 0.34;
     // The neighbouring waves, faintly: where the sound is heading.
