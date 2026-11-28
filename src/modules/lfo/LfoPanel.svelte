@@ -97,9 +97,9 @@
   />
   <div class="row">
     <!-- One speed knob: Hz while free, a clock ratio once a clock is patched in. -->
-    <ParamKnob {module} {def} param={clocked ? 'sync' : 'rate'} />
-    <ParamKnob {module} {def} param="amount" />
-    <ParamKnob {module} {def} param="phase" />
+    <ParamKnob {module} {def} param={clocked ? 'sync' : 'rate'} compact />
+    <ParamKnob {module} {def} param="amount" compact />
+    <ParamKnob {module} {def} param="phase" compact />
   </div>
   <div class="polarity">
     <span>Polarity</span>
