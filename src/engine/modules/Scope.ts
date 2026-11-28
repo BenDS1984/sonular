@@ -1,7 +1,7 @@
 import type { DspModule } from '../core/types';
 
 /** Horizontal resolution of a trace: each column holds the lowest and highest value in its slice. */
-export const SCOPE_COLUMNS = 160;
+export const SCOPE_COLUMNS = 640;
 
 /** Auto trigger: when no trigger comes within this time, draw anyway (so flat lines show too). */
 const AUTO_TIMEOUT_SECONDS = 0.1;
