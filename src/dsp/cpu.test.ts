@@ -16,6 +16,7 @@ import { CvMix } from '../engine/modules/CvMix';
 import { Delay } from '../engine/modules/Delay';
 import { Envelope } from '../engine/modules/Envelope';
 import { Lfo } from '../engine/modules/Lfo';
+import { Noise } from '../engine/modules/Noise';
 import { Recorder } from '../engine/modules/Recorder';
 import { Sampler } from '../engine/modules/Sampler';
 import { Scope } from '../engine/modules/Scope';
@@ -111,6 +112,16 @@ function sampler(): Sampler {
   return s;
 }
 
+/** A Noise source of one colour (0 white, 1 pink, 2 brown). */
+function noise(color: number): Noise {
+  const n = new Noise(SR);
+  n.setParam('white', color === 0 ? 1 : 0);
+  n.setParam('pink', color === 1 ? 1 : 0);
+  n.setParam('brown', color === 2 ? 1 : 0);
+  n.reset();
+  return n;
+}
+
 /** A Dual Delay with feedback, filters, tape and sync on, in stereo or ping-pong. */
 function dualDelay(routing: number, modulated = false): Delay {
   const t = new Transport(SR);
@@ -164,6 +175,9 @@ describe.skipIf(import.meta.env.MODE !== 'bench')('CPU cost per module', () => {
       ['Clock', new Clock(transport)],
       ['Sequencer', new Sequencer()],
       ['Envelope', new Envelope(SR)],
+      ['Noise (white)', noise(0)],
+      ['Noise (pink)', noise(1)],
+      ['Noise (brown)', noise(2)],
       ['LFO (sine)', lfo(0)],
       ['LFO (smooth random)', lfo(5)],
       ['Sampler (playing)', sampler()],

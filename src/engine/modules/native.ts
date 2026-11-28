@@ -8,6 +8,7 @@ import { CvMix } from './CvMix';
 import { Delay } from './Delay';
 import { Envelope } from './Envelope';
 import { Lfo } from './Lfo';
+import { Noise } from './Noise';
 import { Recorder } from './Recorder';
 import { Sampler } from './Sampler';
 import { Scope } from './Scope';
@@ -23,6 +24,7 @@ export const NATIVE_MODULES: Readonly<Record<string, ModuleFactory>> = {
   'native:delay': (sr, transport) => new Delay(sr, transport),
   'native:envelope': (sr) => new Envelope(sr),
   'native:lfo': (sr) => new Lfo(sr),
+  'native:noise': (sr) => new Noise(sr),
   'native:sampler': (sr) => new Sampler(sr),
   'native:scope': (sr) => new Scope(sr),
   'native:spectrum': (sr) => new Spectrum(sr),

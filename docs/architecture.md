@@ -72,6 +72,7 @@ so a desktop build could swap them out.
 | Filter (state-variable, per-sample coefficients, 2026-11-25) | 8.5 | 0.32 % |
 | Dual Delay (two mono lines, note-synced, shared feedback, high-pass and low-pass, tape; stereo / ping-pong, 2026-11-25; nothing while idle) | 4.8 / 4.7 | 0.18 % / 0.18 % |
 | Dual Delay with the mix and feedback inputs patched (2026-11-28) | 6.9 | 0.26 % |
+| Noise (white / pink / brown alone; each colour with its level above zero is calculated, the others cost nothing; 2026-11-28) | 1.0 / 1.7 / 1.2 | 0.04 % / 0.06 % / 0.04 % |
 | Sampler (playing a sample, 2026-11-25; nothing when no sample plays) | 0.9 | 0.04 % |
 | VCA (2026-11-27) | 0.8 | 0.03 % |
 | CV Mix (2026-11-27) | 0.6 | 0.02 % |

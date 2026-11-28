@@ -7,6 +7,7 @@ import { envelope } from './envelope/definition';
 import { filter } from './filter/definition';
 import { lfo } from './lfo/definition';
 import { mixer } from './mixer/definition';
+import { noise } from './noise/definition';
 import { oscillator } from './oscillator/definition';
 import { output } from './output/definition';
 import { recorder } from './recorder/definition';
@@ -20,7 +21,7 @@ import { vca } from './vca/definition';
 import { wavetable } from './wavetable/definition';
 import type { ModuleDefinition } from './types';
 
-export const MODULES: readonly ModuleDefinition[] = [oscillator, wavetable, sampler, clock, sequencer, envelope, vca, lfo, filter, mixer, delay, reverb, output, recorder, scope, spectrum, cvmix];
+export const MODULES: readonly ModuleDefinition[] = [oscillator, wavetable, noise, sampler, clock, sequencer, envelope, vca, lfo, filter, mixer, delay, reverb, output, recorder, scope, spectrum, cvmix];
 
 const byType = new Map(MODULES.map((d) => [d.type, d]));
 
