@@ -89,6 +89,8 @@ export interface ModuleDefinition {
    * inputs and the outputs line up with the columns of the panel above them (the Mixer's strips).
    */
   outputsWidth?: number;
+  /** Optional: put the inputs in a grid of this many per row (the outputs then sit beside it, centred). */
+  inputsPerRow?: number;
   outputs: PortSpec[];
   params: ParamSpec[];
   /** Controls shown in the module body. */

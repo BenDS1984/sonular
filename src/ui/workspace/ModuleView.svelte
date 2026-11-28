@@ -164,7 +164,7 @@
     >
       <def.panel {module} {def} />
       {#snippet ports()}
-        <div class="inputs" class:aligned={!!def.inputGroups}>
+        <div class="inputs" class:aligned={!!def.inputGroups} class:grid={!!def.inputsPerRow} style:--per-row={def.inputsPerRow}>
           {#each def.inputGroups ?? [def.inputs.map((p) => p.id)] as ids (ids.join())}
             <div class="group">
               {#each ids as id (id)}
@@ -183,7 +183,7 @@
             </div>
           {/each}
         </div>
-        <div class="outs" class:aligned={!!def.outputsWidth} style:width={def.outputsWidth ? `${def.outputsWidth}px` : undefined}>
+        <div class="outs" class:aligned={!!def.outputsWidth} class:beside={!!def.inputsPerRow} style:width={def.outputsWidth ? `${def.outputsWidth}px` : undefined}>
         <div class="group" class:plate={def.outputs.length > 0}>
           {#each def.outputs as p (p.id)}
             <Port
@@ -225,6 +225,18 @@
   .inputs.aligned .group {
     flex: 1;
     justify-content: center;
+  }
+  /* Inputs in rows: each row's jacks keep the usual spacing, the outputs sit beside them, centred. */
+  .inputs.grid {
+    display: grid;
+    grid-template-columns: repeat(var(--per-row), auto);
+    gap: var(--space-2);
+  }
+  .inputs.grid .group {
+    display: contents;
+  }
+  .outs.beside {
+    align-self: center;
   }
   .outs.aligned {
     display: flex;

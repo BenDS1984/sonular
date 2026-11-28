@@ -2,7 +2,6 @@
   import WaveDisplay from '../../ui/components/WaveDisplay.svelte';
   import { WAVEFORM_OPTIONS } from '../../ui/waveform';
   import ParamKnob from '../ParamKnob.svelte';
-  import ParamSlider from '../ParamSlider.svelte';
   import type { ModulePanelProps } from '../types';
 
   let { module, def }: ModulePanelProps = $props();
@@ -14,32 +13,34 @@
 </script>
 
 <div class="osc">
-  <!-- The wave screen and the wave choice are one piece: the buttons sit in a strip under the wave. -->
+  <!-- One screen: the wave, with the wave choice on it along the top. -->
   <div class="screenbox lcd">
-    <WaveDisplay {wave} pulseWidth={module.params.pw ?? 0.5} amplitude={Math.min(1, (module.params.level ?? 0) / 0.8)} height={58} bare />
-    <div class="choice" role="radiogroup" aria-label="Waveform">
-      {#each WAVEFORM_OPTIONS as opt (opt.value)}
-        <button
-          type="button"
-          role="radio"
-          aria-checked={opt.value === wave}
-          class:selected={opt.value === wave}
-          title={opt.title}
-          onclick={() => (module.params.wave = WAVEFORM_OPTIONS.findIndex((o) => o.value === opt.value))}
-        >
-          {opt.label}
-        </button>
-      {/each}
+    <div class="screen">
+      <WaveDisplay {wave} pulseWidth={module.params.pw ?? 0.5} amplitude={Math.min(1, (module.params.level ?? 0) / 0.8)} height={54} bare />
+      <div class="bar">
+        <div class="choice" role="radiogroup" aria-label="Waveform">
+          {#each WAVEFORM_OPTIONS as opt (opt.value)}
+            <button
+              type="button"
+              role="radio"
+              aria-checked={opt.value === wave}
+              class:selected={opt.value === wave}
+              title={opt.title}
+              onclick={() => (module.params.wave = WAVEFORM_OPTIONS.findIndex((o) => o.value === opt.value))}
+            >
+              {opt.label}
+            </button>
+          {/each}
+        </div>
+      </div>
     </div>
   </div>
-  <div class="controls">
-    <div class="knobs">
-      <ParamKnob {module} {def} param="tune" />
-      <ParamKnob {module} {def} param="fine" />
-      <ParamKnob {module} {def} param="pw" disabled={!isSquare} />
-      <ParamKnob {module} {def} param="fm" />
-    </div>
-    <ParamSlider {module} {def} param="level" height={118} />
+  <div class="knobs">
+    <ParamKnob {module} {def} param="tune" compact />
+    <ParamKnob {module} {def} param="fine" compact />
+    <ParamKnob {module} {def} param="pw" compact disabled={!isSquare} />
+    <ParamKnob {module} {def} param="fm" compact />
+    <ParamKnob {module} {def} param="level" compact />
   </div>
 </div>
 
@@ -51,19 +52,36 @@
   }
   .screenbox {
     background: var(--surface-inset);
-    /* Outer corner 10, strip padding 2, buttons 8: the rounded corners are concentric. */
     border-radius: var(--radius-lg);
     overflow: hidden;
   }
+  .screen {
+    position: relative;
+    height: 78px;
+    /* Room at the top for the wave choice. */
+    padding-top: 24px;
+    box-sizing: border-box;
+  }
+  /* The wave choice: a thin bar along the top, above the glass. */
+  .bar {
+    position: absolute;
+    z-index: 1;
+    inset: 3px 3px auto 3px;
+    display: flex;
+    justify-content: center;
+  }
   .choice {
-    display: grid;
-    grid-template-columns: repeat(4, 1fr);
-    gap: 2px;
-    padding: 2px;
-    border-top: 2px solid var(--border-subtle);
+    display: flex;
+    gap: 1px;
+    height: 18px;
+    padding: 1px;
+    border-radius: 9px;
+    background: rgb(12 13 16 / 0.72);
+    box-shadow: inset 0 0 0 1px var(--border-subtle);
   }
   .choice button {
-    height: 18px;
+    width: 32px;
+    height: 16px;
     padding: 0;
     border: 1px solid transparent;
     border-radius: 8px;
@@ -80,18 +98,10 @@
     border-color: var(--signal-audio);
     color: var(--signal-audio-soft);
   }
-  .controls {
-    /* Three equal columns: the two knob columns and the Level slider, evenly spread. */
-    display: grid;
-    grid-template-columns: 2fr 1fr;
-    align-items: start;
-    justify-items: center;
-  }
   .knobs {
     display: grid;
-    width: 100%;
     justify-items: center;
-    grid-template-columns: repeat(2, 1fr);
-    row-gap: 5px;
+    grid-template-columns: repeat(3, 1fr);
+    row-gap: var(--space-2);
   }
 </style>
