@@ -14,13 +14,15 @@ export const delay: ModuleDefinition = {
   title: 'Dual Delay',
   category: 'Effects',
   description:
-    'A left and a right delay line, each a musical time of the project tempo (straight, triplet or dotted) or free in milliseconds. One shared feedback with a high-pass and a low-pass in the loop, tape saturation and wobble, and a dry/wet mix. Stereo or ping-pong. The screen draws the echoes.',
+    'A left and a right delay line, each a musical time of the project tempo (straight, triplet or dotted) or free in milliseconds. One shared feedback with a high-pass and a low-pass in the loop, tape saturation and wobble, and a dry/wet mix. Stereo or ping-pong. The mix and fdbk inputs move those two knobs from a modulation signal (an LFO, an Envelope). The screen draws the echoes.',
   summary: 'Stereo delay, synced to tempo, with feedback and tape.',
   signal: 'audio',
   width: 464,
   inputs: [
     { id: 'inL', label: 'L', signal: 'audio' },
     { id: 'inR', label: 'R', signal: 'audio' },
+    { id: 'mix', label: 'mix', signal: 'cv' },
+    { id: 'feedback', label: 'fdbk', signal: 'cv' },
   ],
   outputs: [
     { id: 'outL', label: 'L', signal: 'audio' },

@@ -57,7 +57,8 @@ function softClip(x: number): number {
  * Dual Delay: a left and a right delay line with their own musical times, one shared feedback, a
  * high-pass and a low-pass in the loop, tape character and a dry/wet mix. Like Ableton's Echo.
  *
- * Inputs:  0 L, 1 R (unpatched R follows L). Outputs: 0 L, 1 R.
+ * Inputs:  0 L, 1 R (unpatched R follows L), 2 mix and 3 feedback modulation (±1 = the whole knob
+ * range, added to the knob and limited). Outputs: 0 L, 1 R.
  *
  * Stereo: each line delays its own side. Ping-pong: the input is summed to mono into the left line;
  * the left line feeds the right and the right feeds the left again, so the echoes bounce.
@@ -73,7 +74,7 @@ function softClip(x: number): number {
  * Costs nothing while idle: with no input and nothing left in the lines it skips the work.
  */
 export class Delay implements DspModule {
-  readonly numInputs = 2;
+  readonly numInputs = 4;
   readonly numOutputs = 2;
   /** Echoes can ring for a long time; the module puts itself to sleep when they have died out. */
   readonly tailSeconds = Infinity;
@@ -103,6 +104,8 @@ export class Delay implements DspModule {
   // Smoothed values in use.
   private timeNow = [0, 0];
   private feedbackNow = 0.4;
+  /** The Mix knob, smoothed: the modulation input is added to this one, then dry and wet follow it directly. */
+  private mixNow = 0.35;
   private klNow = 1;
   private khNow = 0;
   private tapeNow = 0.3;
@@ -228,6 +231,12 @@ export class Delay implements DspModule {
 
     const inL = inputs[0]!;
     const inR = this.rightConnected ? inputs[1]! : inL;
+    // Modulation inputs: added to the Mix and Feedback knobs (±1 = the whole knob range), then limited.
+    const mixMod = !silent[2]!;
+    const fbMod = !silent[3]!;
+    const mixIn = inputs[2]!;
+    const fbIn = inputs[3]!;
+    const mixT = this.mix;
     const mask = this.mask;
     const bL = this.bufL;
     const bR = this.bufR;
@@ -267,6 +276,7 @@ export class Delay implements DspModule {
     let dL = this.timeNow[0]!;
     let dR = this.timeNow[1]!;
     let fb = this.feedbackNow;
+    let mixK = this.mixNow;
     let kl = this.klNow;
     let kh = this.khNow;
     let tape = this.tapeNow;
@@ -295,6 +305,19 @@ export class Delay implements DspModule {
       dry = dryT + (dry - dryT) * pc;
       wet = wetT + (wet - wetT) * pc;
       png = pingT + (png - pingT) * pc;
+      mixK = mixT + (mixK - mixT) * pc;
+      if (mixMod) {
+        // Straight from the modulated value: an LFO of a few Hz must not be smoothed away.
+        let m = mixK + mixIn[i]!;
+        m = m < 0 ? 0 : m > 1 ? 1 : m;
+        dry = Math.cos(m * Math.PI * 0.5);
+        wet = Math.sin(m * Math.PI * 0.5);
+      }
+      let fbE = fb;
+      if (fbMod) {
+        fbE = fb + fbIn[i]!;
+        fbE = fbE < 0 ? 0 : fbE > 0.95 ? 0.95 : fbE;
+      }
 
       // The tape wobble: each line drifts on its own wow and flutter.
       const nwr0 = wr0 * wowC0 - wi0 * wowS0;
@@ -332,8 +355,8 @@ export class Delay implements DspModule {
 
       // Into the lines: stereo = each side its own input and its own feedback. Ping-pong = the mono input
       // into the left line only, and each line fed back into the other.
-      let vL = xl + png * (mono - xl) + fb * (yL + png * (yR - yL));
-      let vR = xr * (1 - png) + fb * (yR + png * (yL - yR));
+      let vL = xl + png * (mono - xl) + fbE * (yL + png * (yR - yL));
+      let vR = xr * (1 - png) + fbE * (yR + png * (yL - yR));
 
       // The filters in the loop.
       lpL += kl * (vL - lpL);
@@ -368,6 +391,7 @@ export class Delay implements DspModule {
     this.timeNow[0] = dL;
     this.timeNow[1] = dR;
     this.feedbackNow = fb;
+    this.mixNow = mixK;
     this.klNow = kl;
     this.khNow = kh;
     this.tapeNow = tape;
@@ -420,6 +444,7 @@ export class Delay implements DspModule {
     this.quietRun = 0;
     this.idle = true;
     this.feedbackNow = this.feedback;
+    this.mixNow = this.mix;
     this.klNow = this.lp >= DELAY_LP_OPEN_HZ ? 1 : 1 - Math.exp((-2 * Math.PI * this.lp) / this.sampleRate);
     this.khNow = this.hp <= DELAY_HP_OPEN_HZ ? 0 : 1 - Math.exp((-2 * Math.PI * this.hp) / this.sampleRate);
     this.tapeNow = this.tape;

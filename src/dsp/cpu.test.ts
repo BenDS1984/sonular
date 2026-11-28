@@ -112,9 +112,12 @@ function sampler(): Sampler {
 }
 
 /** A Dual Delay with feedback, filters, tape and sync on, in stereo or ping-pong. */
-function dualDelay(routing: number): Delay {
+function dualDelay(routing: number, modulated = false): Delay {
   const t = new Transport(SR);
   const d = new Delay(SR, t);
+  // The mix and feedback inputs (2 and 3) are unpatched, or both carry the bench's test signal.
+  const process = d.process.bind(d);
+  d.process = (inputs, silent, outputs, n) => process(inputs, [silent[0]!, silent[1]!, !modulated, !modulated], outputs, n);
   d.onConnectionsChanged([true, true]);
   d.setParam('feedback', 0.5);
   d.setParam('tape', 0.5);
@@ -165,6 +168,7 @@ describe.skipIf(import.meta.env.MODE !== 'bench')('CPU cost per module', () => {
       ['LFO (smooth random)', lfo(5)],
       ['Sampler (playing)', sampler()],
       ['Dual Delay (stereo)', dualDelay(0)],
+      ['Dual Delay (stereo, mix + feedback modulated)', dualDelay(0, true)],
       ['Dual Delay (ping-pong)', dualDelay(1)],
       ['Scope (2 ms)', scope(0.002)],
       ['Scope (1 s)', scope(1)],

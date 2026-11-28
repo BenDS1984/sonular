@@ -15,10 +15,12 @@ function run(
   seconds: number,
   input: (ch: 0 | 1, i: number) => number,
   onBlock?: (block: number) => void,
+  /** Modulation signals for the mix and feedback inputs, per sample (unpatched when left out). */
+  mod: { mix?: (i: number) => number; fb?: (i: number) => number } = {},
 ): Float32Array[] {
   const total = Math.round(seconds * SR);
   const outs = [new Float32Array(total), new Float32Array(total)];
-  const ins = [new Float32Array(BLOCK_SIZE), new Float32Array(BLOCK_SIZE)];
+  const ins = [new Float32Array(BLOCK_SIZE), new Float32Array(BLOCK_SIZE), new Float32Array(BLOCK_SIZE), new Float32Array(BLOCK_SIZE)];
   const blockOuts = [new Float32Array(BLOCK_SIZE), new Float32Array(BLOCK_SIZE)];
   for (let start = 0, b = 0; start < total; start += BLOCK_SIZE, b++) {
     onBlock?.(b);
@@ -26,6 +28,8 @@ function run(
     let silentL = true;
     let silentR = true;
     for (let i = 0; i < n; i++) {
+      ins[2]![i] = mod.mix ? mod.mix(start + i) : 0;
+      ins[3]![i] = mod.fb ? mod.fb(start + i) : 0;
       const l = input(0, start + i);
       const r = input(1, start + i);
       ins[0]![i] = l;
@@ -34,7 +38,7 @@ function run(
       if (r !== 0) silentR = false;
     }
     t.beginBlock();
-    d.process(ins, [silentL, silentR], blockOuts, n);
+    d.process(ins, [silentL, silentR, !mod.mix, !mod.fb], blockOuts, n);
     t.endBlock(n);
     outs[0]!.set(blockOuts[0]!.subarray(0, n), start);
     outs[1]!.set(blockOuts[1]!.subarray(0, n), start);
@@ -200,5 +204,52 @@ describe('Dual Delay', () => {
     const [l, r] = run(d, t, 14, impulseBoth);
     expect(Math.max(...l!.subarray(l!.length - 20000).map(Math.abs))).toBe(0);
     expect(Math.max(...r!.subarray(r!.length - 20000).map(Math.abs))).toBe(0);
+  });
+  it('the mix input moves the Mix knob, limited to its range', () => {
+    const tone = (_ch: 0 | 1, i: number) => 0.5 * Math.sin((2 * Math.PI * 440 * i) / SR);
+    const level = (mix: number, mod?: number) => {
+      const { d, t } = setup({ mix, divL: division('1/16') });
+      const o = run(d, t, 1, tone, undefined, mod === undefined ? {} : { mix: () => mod })[0]!;
+      let sum = 0;
+      for (let i = 24000; i < o.length; i++) sum += o[i]! * o[i]!;
+      return Math.sqrt(sum / (o.length - 24000));
+    };
+    // Dry only: the signal itself. +1 on the input from mix 0 gives all wet (about the same level, an echo).
+    const dry = level(0);
+    const wet = level(1);
+    expect(level(0, 1)).toBeCloseTo(wet, 1);
+    expect(level(1, -1)).toBeCloseTo(dry, 1);
+    // Too much modulation stays at the end of the range.
+    expect(level(0.5, 5)).toBeCloseTo(wet, 1);
+    expect(level(0.5, -5)).toBeCloseTo(dry, 1);
+  });
+
+  it('the feedback input adds repeats, limited to 0..95%', () => {
+    const repeats = (fb: number, mod?: number) => {
+      const { d, t } = setup({ feedback: fb, divL: division('1/8') });
+      const l = run(d, t, 2, impulse, undefined, mod === undefined ? {} : { fb: () => mod })[0]!;
+      return peaks(l, 0.02).filter((i, k, a) => k === 0 || i - a[k - 1]! > 100).length;
+    };
+    expect(repeats(0)).toBe(1);
+    expect(repeats(0, 0.5)).toBeGreaterThan(2);
+    expect(repeats(0.5, -1)).toBe(1);
+    expect(repeats(0.5, 5)).toBe(repeats(0.95));
+  });
+
+  it('modulating mix and feedback with an LFO neither clicks nor goes wild', () => {
+    const tone = (_ch: 0 | 1, i: number) => 0.5 * Math.sin((2 * Math.PI * 220 * i) / SR);
+    const lfo = (i: number) => 0.5 * Math.sin((2 * Math.PI * 3 * i) / SR);
+    const { d, t } = setup({ mix: 0.5, feedback: 0.4, divL: division('1/8') });
+    const o = run(d, t, 3, tone, undefined, { mix: lfo, fb: lfo })[0]!;
+    let maxStep = 0;
+    for (let i = 1; i < o.length; i++) {
+      expect(Number.isFinite(o[i]!)).toBe(true);
+      maxStep = Math.max(maxStep, Math.abs(o[i]! - o[i - 1]!));
+    }
+    // A 220 Hz tone at this level moves at most ~0.03 per sample; a click would be far more.
+    expect(maxStep).toBeLessThan(0.1);
+    let peak = 0;
+    for (const v of o) peak = Math.max(peak, Math.abs(v));
+    expect(peak).toBeLessThan(2);
   });
 });

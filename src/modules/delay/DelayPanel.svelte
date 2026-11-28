@@ -9,7 +9,7 @@
   let { module, def }: ModulePanelProps = $props();
 
   const W = 438;
-  const H = 58;
+  const H = 76;
   const PAD = 6;
   const SIDES = ['L', 'R'] as const;
   const ROUTING = [
@@ -101,7 +101,7 @@
     {#each SIDES as side (side)}
       <div class={`side ${side}`}>
         <!-- One time knob: a note length while synced, milliseconds when free. -->
-        <ParamKnob {module} {def} param={sync ? `div${side}` : `time${side}`} />
+        <ParamKnob {module} {def} param={sync ? `div${side}` : `time${side}`} compact />
         <button
           type="button"
           class="mode"
@@ -115,11 +115,11 @@
     {/each}
     <div class="rest">
       <div class="restknobs">
-        <div class="cell"><ParamKnob {module} {def} param="feedback" /></div>
-        <div class="cell"><ParamKnob {module} {def} param="hp" /></div>
-        <div class="cell"><ParamKnob {module} {def} param="lp" /></div>
-        <div class="cell"><ParamKnob {module} {def} param="tape" /></div>
-        <div class="cell"><ParamKnob {module} {def} param="mix" /></div>
+        <div class="cell"><ParamKnob {module} {def} param="feedback" compact /></div>
+        <div class="cell"><ParamKnob {module} {def} param="hp" compact /></div>
+        <div class="cell"><ParamKnob {module} {def} param="lp" compact /></div>
+        <div class="cell"><ParamKnob {module} {def} param="tape" compact /></div>
+        <div class="cell"><ParamKnob {module} {def} param="mix" compact /></div>
       </div>
       <!-- At the height of the note buttons: tempo sync and the routing. -->
       <div class="controls">

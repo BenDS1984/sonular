@@ -70,7 +70,8 @@ so a desktop build could swap them out.
 | Spectrum (8192-point FFT every 1024 samples, 2026-11-25; nothing while silent) | 31.9 | 1.19 % |
 | LFO (sine / smooth random, free running, 2026-11-25) | 1.9 / 2.7 | 0.07 % / 0.10 % |
 | Filter (state-variable, per-sample coefficients, 2026-11-25) | 8.5 | 0.32 % |
-| Dual Delay (two mono lines, note-synced, shared feedback, high-pass and low-pass, tape; stereo / ping-pong, 2026-11-25; nothing while idle) | 5.7 / 5.8 | 0.21 % / 0.22 % |
+| Dual Delay (two mono lines, note-synced, shared feedback, high-pass and low-pass, tape; stereo / ping-pong, 2026-11-25; nothing while idle) | 4.8 / 4.7 | 0.18 % / 0.18 % |
+| Dual Delay with the mix and feedback inputs patched (2026-11-28) | 6.9 | 0.26 % |
 | Sampler (playing a sample, 2026-11-25; nothing when no sample plays) | 0.9 | 0.04 % |
 | VCA (2026-11-27) | 0.8 | 0.03 % |
 | CV Mix (2026-11-27) | 0.6 | 0.02 % |
