@@ -12,7 +12,7 @@
   void loadLibrary();
 
   const W = 226;
-  const H = 44;
+  const H = 77;
   let dropping = $state(false);
 
   const hash = $derived(module.sample ?? '');
@@ -121,12 +121,12 @@
 
   <div class="controls">
     <div class="knobs">
-      <ParamKnob {module} {def} param="tune" />
-      <ParamKnob {module} {def} param="start" />
-      <ParamKnob {module} {def} param="attack" />
-      <ParamKnob {module} {def} param="decay" />
+      <ParamKnob {module} {def} param="tune" compact />
+      <ParamKnob {module} {def} param="start" compact />
+      <ParamKnob {module} {def} param="attack" compact />
+      <ParamKnob {module} {def} param="decay" compact />
     </div>
-    <ParamSlider {module} {def} param="level" height={118} />
+    <ParamSlider {module} {def} param="level" height={85} />
   </div>
 </div>
 
