@@ -1,6 +1,8 @@
 <!-- A vertical slider bound to one parameter of a module instance; range, scale and display come from its spec. -->
 <script lang="ts">
   import Slider from '../ui/components/Slider.svelte';
+  import { meterValue } from '../engine/engine.svelte';
+  import { MOD_METER_OFFSET } from '../engine/core/types';
   import type { SignalType } from '../ui/signals';
   import type { ModuleInstance } from '../patch/types';
   import { paramFormatter } from './paramFormat';
@@ -20,6 +22,9 @@
   let { module, def, param, height = 70, label, signal }: Props = $props();
 
   const spec = $derived(def.params.find((p) => p.id === param));
+  // A module that reports "mod.<param>" gets a live strip, like the knobs.
+  const heard = $derived(meterValue(module.id, `mod.${param}`));
+  const live = $derived(heard > 0 ? heard - MOD_METER_OFFSET : undefined);
   // Without the space before the unit ('300ms'): sliders stand close together, so the readouts need the room.
   const format = $derived.by(() => {
     if (!spec) return undefined;
@@ -37,6 +42,7 @@
     step={spec.step ?? 0}
     scale={spec.scale ?? 'linear'}
     {height}
+    {live}
     label={label ?? spec.label}
     {format}
     signal={signal ?? def.signal}

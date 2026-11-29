@@ -28,6 +28,8 @@
     format?: (value: number) => string;
     signal?: SignalType;
     disabled?: boolean;
+    /** The value as heard while a modulation signal moves it: a thin strip beside the groove and a tick show it. */
+    live?: number;
     onchange?: (value: number) => void;
   }
 
@@ -44,6 +46,7 @@
     format,
     signal = 'audio',
     disabled = false,
+    live,
     onchange,
   }: Props = $props();
 
@@ -60,6 +63,10 @@
   const text = $derived(format ? format(value) : formatNumber(value, unit));
   const resetValue = $derived(defaultValue ?? min);
   const travel = $derived(height - 2 * PAD);
+  // Modulation: a strip from the handle to where the signal has pushed the value, and a tick at that end.
+  const liveNorm = $derived(live === undefined ? norm : toNormalized(clamp(live, min, max), min, max, scale));
+  const stripLow = $derived(PAD + Math.min(norm, liveNorm) * travel);
+  const stripHigh = $derived(PAD + Math.max(norm, liveNorm) * travel);
 
   function commit(v: number) {
     const next = clamp(quantize(v, step, min), min, max);
@@ -125,6 +132,10 @@
     <div class="groove"></div>
     <div class="fill" style:height={`${PAD + norm * travel}px`}></div>
     <div class="handle" style:bottom={`${PAD + norm * travel}px`}></div>
+    {#if live !== undefined}
+      <div class="mod" style:bottom={`${stripLow}px`} style:height={`${stripHigh - stripLow}px`}></div>
+      <div class="modtick" style:bottom={`${PAD + liveNorm * travel}px`}></div>
+    {/if}
   </div>
   <div class="value" class:active={dragging}>{text}</div>
 </div>
@@ -182,6 +193,27 @@
     background: var(--surface-knob);
     filter: var(--shadow-knob);
     transition: background var(--duration-fast) var(--ease-out);
+  }
+  /* Modulation, in the CV colour, on the right of the groove (the handle stays on top). */
+  .mod {
+    position: absolute;
+    right: 1px;
+    width: 3px;
+    border-radius: 2px;
+    background: var(--signal-cv);
+    opacity: 0.8;
+    pointer-events: none;
+  }
+  .modtick {
+    position: absolute;
+    right: 0;
+    width: 7px;
+    height: 3px;
+    margin-bottom: -1.5px;
+    border-radius: 2px;
+    background: var(--signal-cv);
+    filter: drop-shadow(0 0 3px var(--signal-cv));
+    pointer-events: none;
   }
   .handle::after {
     content: '';
