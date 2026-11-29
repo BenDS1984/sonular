@@ -17,7 +17,7 @@
   /** The table that plays: the chosen one, or the first when that id does not exist (as the engine does). */
   const index = $derived(Math.max(0, tables.findIndex((t) => t.id === id)));
   const table = $derived(tables[index]);
-  const view3d = $derived(Math.round(module.params.view ?? 0) === 1);
+  const view3d = $derived(Math.round(module.params.view ?? 1) === 1);
   const multi = $derived(Math.round(module.params.unison ?? 1) > 1);
 
   /** Where the sound plays: the engine's value while running (it includes the input), else the knob. */

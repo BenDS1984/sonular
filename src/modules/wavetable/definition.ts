@@ -30,7 +30,7 @@ export const wavetable: ModuleDefinition = {
     { id: 'detune', label: 'Detune', min: 0, max: 100, default: 20, format: 'cents-plain' },
     { id: 'spread', label: 'Spread', min: 0, max: 1, default: 0.5, format: 'percent' },
     { id: 'level', label: 'Level', min: 0, max: 1, default: 0.7, format: 'gain-db' },
-    { id: 'view', label: 'View', min: 0, max: 1, default: 0, step: 1, format: 'choice', choices: ['2D', '3D'] },
+    { id: 'view', label: 'View', min: 0, max: 1, default: 1, step: 1, format: 'choice', choices: ['2D', '3D'] },
   ],
   panel: WavetablePanel,
   engine: 'native:wavetable',
