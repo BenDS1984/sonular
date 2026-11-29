@@ -126,7 +126,9 @@ export function collectMeters(meta: FaustMeta): { name: string; index: number }[
     for (const item of items) {
       if (item.items) walk(item.items);
       else if (item.index !== undefined && isMeter(item)) {
-        meters.push({ name: item.shortname ?? item.label, index: item.index });
+        // Faust turns the "." of a label like "mod.tune" into "_": give the live-arc meters their name back.
+        const name = (item.shortname ?? item.label).replace(/^mod_/, 'mod.');
+        meters.push({ name, index: item.index });
       }
     }
   };

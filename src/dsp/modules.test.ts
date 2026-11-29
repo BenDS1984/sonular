@@ -331,7 +331,7 @@ describe('Output and a full patch', () => {
     const expected = (0.7 / Math.SQRT2) * Math.SQRT1_2 * 0.5;
     expect(rms(L.subarray(SR / 2))).toBeCloseTo(expected, 3);
     expect(rms(R.subarray(SR / 2))).toBeCloseTo(expected, 3);
-    expect(engine.meterLayout.map((e) => e.node)).toEqual(['mixer1', 'output1']);
+    expect(engine.meterLayout.map((e) => e.node)).toEqual(['osc1', 'mixer1', 'output1']);
   });
 
   it('plays at full level from the very start after Play, not fading in', () => {

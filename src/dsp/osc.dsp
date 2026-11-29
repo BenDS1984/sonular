@@ -101,4 +101,13 @@ with {
 
 trigger(x) = (x > 0) * (x@1 <= 0);
 
-process(pitch, tm, pwmv, fmv, sy) = core(freq(pitch, tm, fmv), pwmv, trigger(sy)) : decim : *(level);
+// Meters for the knobs' live arcs: the knob as heard (knob plus modulation) plus 1000, or 0 while the
+// input is silent (nothing patched). The panel's knobs read "mod.<param>" and draw the arc from it.
+modOffset = 1000;
+silentIn(x) = abs(x) < 0.0001;
+liveTune(tm) = (tune + 24 * clip1(tm) + modOffset) * (1 - silentIn(tm));
+liveWidth(pwmv) = (max(0.05, min(0.95, pw + 0.45 * clip1(pwmv))) + modOffset) * (1 - silentIn(pwmv));
+tuneMeter = _ <: (_, (liveTune : vbargraph("mod.tune", -2000, 2000))) : attach;
+widthMeter = _ <: (_, (liveWidth : vbargraph("mod.pw", -2000, 2000))) : attach;
+
+process(pitch, tm, pwmv, fmv, sy) = core(freq(pitch, tm : tuneMeter, fmv), pwmv : widthMeter, trigger(sy)) : decim : *(level);
