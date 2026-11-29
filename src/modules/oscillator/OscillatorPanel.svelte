@@ -1,6 +1,8 @@
 <script lang="ts">
   import WaveDisplay from '../../ui/components/WaveDisplay.svelte';
   import { WAVEFORM_OPTIONS } from '../../ui/waveform';
+  import { meterValue } from '../../engine/engine.svelte';
+  import { MOD_METER_OFFSET } from '../../engine/core/types';
   import ParamKnob from '../ParamKnob.svelte';
   import type { ModulePanelProps } from '../types';
 
@@ -10,13 +12,16 @@
   const wave = $derived(WAVEFORM_OPTIONS[waveIndex]!.value);
   /** Only the square has a width. */
   const isSquare = $derived(wave === 'square');
+  /** The width as heard: the knob, or while the width input moves it, the value the engine reports. */
+  const heardWidth = $derived(meterValue(module.id, 'mod.pw'));
+  const pulseWidth = $derived(heardWidth > 0 ? heardWidth - MOD_METER_OFFSET : (module.params.pw ?? 0.5));
 </script>
 
 <div class="osc">
   <!-- One screen: the wave, with the wave choice on it along the top. -->
   <div class="screenbox lcd">
     <div class="screen">
-      <WaveDisplay {wave} pulseWidth={module.params.pw ?? 0.5} amplitude={0.7 / 0.8} height={54} bare />
+      <WaveDisplay {wave} {pulseWidth} amplitude={0.7 / 0.8} height={54} bare />
       <div class="bar">
         <div class="choice" role="radiogroup" aria-label="Waveform">
           {#each WAVEFORM_OPTIONS as opt (opt.value)}
