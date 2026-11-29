@@ -133,6 +133,12 @@ export interface EngineBlockStats {
   unreachable: number;
 }
 
+/**
+ * A meter named "mod.<param>" reports a knob's value as heard (knob plus modulation) plus this offset,
+ * so 0 can mean "no modulation patched" and negative values still work. The knob draws a live arc from it.
+ */
+export const MOD_METER_OFFSET = 1000;
+
 /** Which meters the engine reports, in the order their values appear in a meter snapshot. */
 export interface MeterLayoutEntry {
   node: string;

@@ -30,6 +30,12 @@
     return 20 * Math.log10(Math.max(mag, 1e-6));
   }
 
+  /** The cutoff as heard while the mod input moves it (undefined = not moving, so the knob shows no arc). */
+  const cutoffLive = $derived.by(() => {
+    const shift = meterValue(module.id, 'shift');
+    return Math.abs(shift) < 0.002 ? undefined : (module.params.cutoff ?? 1000) * Math.pow(2, shift);
+  });
+
   const curve = $derived.by(() => {
     const type = Math.round(module.params.type ?? 0);
     // While playing, the mod input moves the cutoff: the curve follows (the engine reports the shift).
@@ -76,7 +82,7 @@
     onchange={(v) => (module.params.type = Number(v))}
   />
   <div class="row">
-    <ParamKnob {module} {def} param="cutoff" compact />
+    <ParamKnob {module} {def} param="cutoff" compact live={cutoffLive} />
     <ParamKnob {module} {def} param="resonance" compact />
     <ParamKnob {module} {def} param="mod" compact />
   </div>

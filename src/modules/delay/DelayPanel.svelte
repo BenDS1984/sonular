@@ -2,6 +2,8 @@
   import Segmented from '../../ui/components/Segmented.svelte';
   import Toggle from '../../ui/components/Toggle.svelte';
   import { DELAY_DIVISIONS, DELAY_MODES } from '../../engine/modules/Delay';
+  import { meterValue } from '../../engine/engine.svelte';
+  import { MOD_METER_OFFSET } from '../../engine/core/types';
   import { patch } from '../../patch/patch.svelte';
   import ParamKnob from '../ParamKnob.svelte';
   import type { ModulePanelProps } from '../types';
@@ -39,8 +41,11 @@
   const picture = $derived.by(() => {
     const tL = timeMs('L');
     const tR = timeMs('R');
-    const fb = param('feedback', 0.4);
-    const mix = param('mix', 0.35);
+    // While the feedback or mix input is patched, draw the value as heard (knob plus modulation).
+    const liveFb = meterValue(module.id, 'mod.feedback');
+    const liveMix = meterValue(module.id, 'mod.mix');
+    const fb = liveFb > 0 ? liveFb - MOD_METER_OFFSET : param('feedback', 0.4);
+    const mix = liveMix > 0 ? liveMix - MOD_METER_OFFSET : param('mix', 0.35);
     const wet = Math.sin(mix * Math.PI * 0.5);
     const span = ping ? (tL + tR) * 2 : Math.max(tL, tR) * 3.2;
     const echoes: Echo[] = [{ t: 0, height: Math.cos(mix * Math.PI * 0.5), side: 0 }];

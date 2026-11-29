@@ -39,6 +39,8 @@
      * being turned. (Saves a row; the value is only visible while turning.)
      */
     compact?: boolean;
+    /** The value as heard while a modulation signal moves it (in the knob's own units); a thin outer arc and a dot show it. */
+    live?: number;
     onchange?: (value: number) => void;
   }
 
@@ -57,6 +59,7 @@
     signal = 'audio',
     disabled = false,
     compact = false,
+    live,
     onchange,
   }: Props = $props();
 
@@ -98,6 +101,11 @@
   const valuePath = $derived(
     bipolar ? arcPath(Math.min(0, angle), Math.max(0, angle), R_ARC) : arcPath(START_DEG, angle, R_ARC),
   );
+  // Modulation: an outer arc from the knob's own position to where the signal has pushed it, with a dot at the end.
+  const R_MOD = 49;
+  const liveAngle = $derived(live === undefined ? angle : START_DEG + toNormalized(clamp(live, min, max), min, max, scale) * SWEEP_DEG);
+  const modPath = $derived(live === undefined ? '' : arcPath(Math.min(angle, liveAngle), Math.max(angle, liveAngle), R_MOD));
+  const modDot = $derived(polar(liveAngle, R_MOD));
   const pointer = $derived({ from: polar(angle, 12), to: polar(angle, 27) });
 
   // ---------- Value changes ----------
@@ -159,6 +167,10 @@
     <svg viewBox="0 0 100 100" aria-hidden="true">
       <path class="track" d={trackPath} />
       {#if valuePath}<path class="arc" d={valuePath} />{/if}
+      {#if live !== undefined}
+        {#if modPath}<path class="mod" d={modPath} />{/if}
+        <circle class="moddot" cx={modDot[0]} cy={modDot[1]} r="4.5" />
+      {/if}
       <defs>
         <radialGradient id={shineId} cx="0.35" cy="0.3" r="0.7">
           <stop offset="0" stop-color="#fff" stop-opacity="0.22" />
@@ -219,6 +231,17 @@
     stroke: var(--knob-accent);
     stroke-width: 7;
     stroke-linecap: round;
+  }
+  .mod {
+    fill: none;
+    stroke: var(--signal-cv);
+    stroke-width: 3.5;
+    stroke-linecap: round;
+    opacity: 0.8;
+  }
+  .moddot {
+    fill: var(--signal-cv);
+    filter: drop-shadow(0 0 3px var(--signal-cv));
   }
   .cap {
     fill: var(--surface-knob);

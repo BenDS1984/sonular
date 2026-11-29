@@ -1,4 +1,4 @@
-import type { DspModule } from '../core/types';
+import { MOD_METER_OFFSET, type DspModule } from '../core/types';
 import type { Transport } from '../core/Transport';
 
 /** Note lengths for the tempo-synced delay times, indexed by "divL" / "divR" (a quarter note is one beat). */
@@ -113,6 +113,13 @@ export class Delay implements DspModule {
   private wetNow = Math.sin(0.35 * Math.PI * 0.5);
   private pingNow = 0;
   private started = false;
+  /**
+   * Feedback and mix as last heard (knob plus modulation) plus MOD_METER_OFFSET; 0 = not patched. The
+   * "mod.<param>" naming makes every knob of the panel draw a live modulation arc by itself.
+   */
+  readonly meterNames = ['mod.feedback', 'mod.mix'] as const;
+  private meterFb = 0;
+  private meterMix = 0;
 
   // Filter states in the loop, per line: the low-pass, and the low-pass inside the high-pass.
   private lpL = 0;
@@ -288,6 +295,8 @@ export class Delay implements DspModule {
     let hpL = this.hpL;
     let hpR = this.hpR;
     let blockMax = 0;
+    let lastFb = 0;
+    let lastMix = 0;
 
     for (let i = 0; i < frames; i++) {
       let sL = (tL - dL) * (1 - tc);
@@ -310,6 +319,7 @@ export class Delay implements DspModule {
         // Straight from the modulated value: an LFO of a few Hz must not be smoothed away.
         let m = mixK + mixIn[i]!;
         m = m < 0 ? 0 : m > 1 ? 1 : m;
+        lastMix = m + MOD_METER_OFFSET;
         dry = Math.cos(m * Math.PI * 0.5);
         wet = Math.sin(m * Math.PI * 0.5);
       }
@@ -317,6 +327,7 @@ export class Delay implements DspModule {
       if (fbMod) {
         fbE = fb + fbIn[i]!;
         fbE = fbE < 0 ? 0 : fbE > 0.95 ? 0.95 : fbE;
+        lastFb = fbE + MOD_METER_OFFSET;
       }
 
       // The tape wobble: each line drifts on its own wow and flutter.
@@ -387,6 +398,8 @@ export class Delay implements DspModule {
       outR[i] = dry * xr + wet * yR;
     }
 
+    this.meterFb = lastFb;
+    this.meterMix = lastMix;
     this.write = w;
     this.timeNow[0] = dL;
     this.timeNow[1] = dR;
@@ -426,6 +439,11 @@ export class Delay implements DspModule {
     } else {
       this.quietRun = 0;
     }
+  }
+
+  readMeters(out: Float32Array, offset: number): void {
+    out[offset] = this.meterFb;
+    out[offset + 1] = this.meterMix;
   }
 
   private clearLines(): void {

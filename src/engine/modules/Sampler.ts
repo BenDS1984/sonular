@@ -1,4 +1,4 @@
-import type { DspModule, SampleData } from '../core/types';
+import { MOD_METER_OFFSET, type DspModule, type SampleData } from '../core/types';
 
 /** A gate input counts as high above this level and as low again below the lower one. */
 const HIGH = 0.6;
@@ -10,6 +10,10 @@ const RETRIGGER_FADE_SECONDS = 0.003;
 const ATTACK_INSTANT_SECONDS = 0.0011;
 /** A Decay at or below this is "off" (the knob's minimum): the sample plays to its end. */
 const DECAY_OFF_SECONDS = 0.0051;
+/** The Decay knob's range: a decay signal of ±1 sweeps all of it (a factor MAX/MIN on a log scale). */
+const DECAY_MIN_SECONDS = 0.005;
+const DECAY_MAX_SECONDS = 2;
+const DECAY_RANGE_RATIO = DECAY_MAX_SECONDS / DECAY_MIN_SECONDS;
 /** The level glides over ~20 ms, so turning the knob never clicks. */
 const LEVEL_GLIDE_SECONDS = 0.02;
 
@@ -17,7 +21,7 @@ const LEVEL_GLIDE_SECONDS = 0.02;
  * Sampler: plays one sample, started by a gate.
  *
  * Inputs 1..3: modulation of tune (±1 = ±24 semitones), level (added to the knob, then limited to
- *           0..1) and decay (±1 = about 3× longer / shorter; does nothing while Decay is off).
+ *           0..1) and decay (±1 = the whole Decay knob range, on its log scale; does nothing while Decay is off).
  *           An unpatched modulation input leaves its knob alone.
  * Input 0:  gate. Every rising edge starts the sample from "start"; a new gate while it plays
  *           restarts it (the old playback fades out in 3 ms). The sample always plays to its end,
@@ -43,7 +47,8 @@ export class Sampler implements DspModule {
   readonly tailSeconds = Infinity;
   /** Its panel shows the playhead, so it keeps running even with nothing on its outputs. */
   readonly isObserver = true;
-  readonly meterNames = ['position', 'active'] as const;
+  /** "mod.*" are the knobs as heard plus MOD_METER_OFFSET (0 = input not patched), for the live arcs. */
+  readonly meterNames = ['position', 'active', 'mod.tune', 'mod.level', 'mod.decay'] as const;
 
   private readonly sampleRate: number;
   private readonly fadeStep: number;
@@ -72,6 +77,9 @@ export class Sampler implements DspModule {
   private oldGain = 0;
   private oldActive = false;
   private position = 0;
+  private modTune = 0;
+  private modLevel = 0;
+  private modDecay = 0;
 
   constructor(sampleRate: number) {
     this.sampleRate = sampleRate;
@@ -105,6 +113,14 @@ export class Sampler implements DspModule {
         this.decay = value <= DECAY_OFF_SECONDS ? Infinity : value;
         break;
     }
+  }
+
+  /** How many times longer the decay is for a decay signal `x`: the knob swept by ±1 over its whole range, never outside it. */
+  private decayFactor(x: number): number {
+    const f = Math.pow(DECAY_RANGE_RATIO, x < -1 ? -1 : x > 1 ? 1 : x);
+    const lo = DECAY_MIN_SECONDS / this.decay;
+    const hi = DECAY_MAX_SECONDS / this.decay;
+    return f < lo ? lo : f > hi ? hi : f;
   }
 
   /** Samples to move through the sample per output sample, for the current tune. */
@@ -213,8 +229,8 @@ export class Sampler implements DspModule {
             active = false;
             e = 0;
           } else e *= (1 - decayT) * (1 - decayT);
-          // Decay: a signal of ±1 makes the time about 3× longer or shorter.
-          decayT += decayMod ? decayStep / Math.pow(3, Math.max(-1, Math.min(1, decayIn[i]!))) : decayStep;
+          // Decay: a signal of ±1 moves the time over the whole knob range (log), kept inside it.
+          decayT += decayMod ? decayStep / this.decayFactor(decayIn[i]!) : decayStep;
         }
         // Switching Decay on or off mid-play must not jump the level: limit how fast it may move.
         const d = e - envGain;
@@ -249,11 +265,19 @@ export class Sampler implements DspModule {
     this.oldGain = oGain;
     this.oldActive = oActive;
     this.position = active ? pos / last : this.position;
+    const clip1 = (v: number) => Math.max(-1, Math.min(1, v));
+    const end = frames - 1;
+    this.modTune = tuneMod ? tuneKnob + 24 * clip1(tuneIn[end]!) + MOD_METER_OFFSET : 0;
+    this.modLevel = levelMod ? Math.max(0, Math.min(1, levelKnob + levelIn[end]!)) + MOD_METER_OFFSET : 0;
+    this.modDecay = decayMod && this.decay !== Infinity ? this.decay * this.decayFactor(decayIn[end]!) + MOD_METER_OFFSET : 0;
   }
 
   readMeters(out: Float32Array, offset: number): void {
     out[offset] = this.active ? this.position : 0;
     out[offset + 1] = this.active ? 1 : 0;
+    out[offset + 2] = this.modTune;
+    out[offset + 3] = this.modLevel;
+    out[offset + 4] = this.modDecay;
   }
 
   reset(): void {

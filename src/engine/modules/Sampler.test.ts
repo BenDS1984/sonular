@@ -205,10 +205,15 @@ describe('Sampler attack and decay', () => {
     // Level: knob 0.5 and a signal of -0.25 gives 0.25 of the sample.
     const quiet = run(sampler(flat2(), { level: 0.5 }), 0.2, pulseAt(0), undefined, { level: () => -0.25 });
     expect(quiet.L[SR * 0.18]).toBeCloseTo(0.5 * 0.25, 3);
-    // Decay +1: three times as long. Knob 0.2 s (full fade at 0.2 s) becomes 0.6 s.
-    const slow = run(sampler(flat2(), { decay: 0.2 }), 1, pulseAt(0), undefined, { decay: () => 1 });
-    expect(slow.L[Math.round(0.3 * SR)]).toBeCloseTo(0.5 * 0.25, 2);
-    expect(Math.max(...slow.L.subarray(Math.round(0.62 * SR)).map(Math.abs))).toBe(0);
+    // Decay: ±1 sweeps the whole knob (0.005…2 s, log). A signal of ln2/ln400 doubles the time:
+    // knob 0.2 s becomes 0.4 s, so half way (0.2 s) the level is 0.5 · 0.25.
+    const slow = run(sampler(flat2(), { decay: 0.2 }), 1, pulseAt(0), undefined, { decay: () => Math.log(2) / Math.log(400) });
+    expect(slow.L[Math.round(0.2 * SR)]).toBeCloseTo(0.5 * 0.25, 2);
+    expect(Math.max(...slow.L.subarray(Math.round(0.42 * SR)).map(Math.abs))).toBe(0);
+    // +1 never goes past the knob's end: 2 s.
+    const top = run(sampler(flat2(), { decay: 0.2 }), 2.2, pulseAt(0), undefined, { decay: () => 1 });
+    expect(top.L[Math.round(1 * SR)]).toBeCloseTo(0.5 * 0.25, 2);
+    expect(Math.max(...top.L.subarray(Math.round(2.02 * SR)).map(Math.abs))).toBe(0);
     // Nothing patched: same as without.
     const plain = run(sampler(flat2(), { decay: 0.2 }), 1, pulseAt(0));
     expect(plain.L[Math.round(0.1 * SR)]).toBeCloseTo(0.5 * 0.25, 2);

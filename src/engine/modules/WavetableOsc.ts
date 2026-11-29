@@ -1,4 +1,4 @@
-import { BLOCK_SIZE, type DspModule } from '../core/types';
+import { BLOCK_SIZE, MOD_METER_OFFSET, type DspModule } from '../core/types';
 import { mipLevelFor, wavetableBank, type Wavetable } from '../core/wavetable';
 
 const C4 = 261.6255653;
@@ -31,7 +31,8 @@ export class WavetableOsc implements DspModule {
   readonly numInputs = 3;
   readonly numOutputs = 2;
   readonly tailSeconds = Infinity;
-  readonly meterNames = ['position'] as const;
+  /** "position" is the wave being read (for the screen); "mod.*" are the knobs as heard plus MOD_METER_OFFSET (0 = input not patched). */
+  readonly meterNames = ['position', 'mod.position', 'mod.tune'] as const;
 
   private readonly sr: number;
   private readonly glide: number;
@@ -78,6 +79,9 @@ export class WavetableOsc implements DspModule {
   private lastExp = NaN;
   private lastMul = 1;
   private meterPos = 0;
+  private meterModPos = 0;
+  /** The Tune knob plus the tune input, in semitones (the input's ±1 is ±2 octaves). */
+  private meterModTune = 0;
 
   constructor(sampleRate: number) {
     this.sr = sampleRate;
@@ -262,6 +266,8 @@ export class WavetableOsc implements DspModule {
       this.fp[i] = (p < 0 ? 0 : p > 1 ? 1 : p) * lastFrame;
     }
     this.meterPos = this.fp[frames - 1]! / Math.max(1, lastFrame);
+    this.meterModPos = posSilent ? 0 : this.meterPos + MOD_METER_OFFSET;
+    this.meterModTune = tuneSilent ? 0 : this.tuneT + 24 * clip1(tuneIn[frames - 1]!) + MOD_METER_OFFSET;
 
     for (let v = 0; v < active; v++) {
       const vg = this.vGain[v]!;
@@ -319,6 +325,8 @@ export class WavetableOsc implements DspModule {
 
   readMeters(out: Float32Array, offset: number): void {
     out[offset] = this.meterPos;
+    out[offset + 1] = this.meterModPos;
+    out[offset + 2] = this.meterModTune;
   }
 
   reset(): void {
