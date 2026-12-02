@@ -130,7 +130,7 @@
     display: flex;
     align-items: center;
     gap: 4px;
-    margin-bottom: var(--space-2);
+    margin-bottom: 4px;
   }
   .caption {
     flex: none;
@@ -200,7 +200,7 @@
     display: flex;
     align-items: center;
     gap: 4px;
-    margin-bottom: var(--space-2);
+    margin-bottom: 4px;
   }
   .btn.small {
     flex: none;
@@ -244,7 +244,7 @@
     display: flex;
     flex-direction: column;
     align-items: center;
-    gap: 6px;
+    gap: 4px;
     width: 52px;
   }
   .step :global(.toggle) {
