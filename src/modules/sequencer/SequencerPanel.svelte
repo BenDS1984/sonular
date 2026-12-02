@@ -1,5 +1,4 @@
 <script lang="ts">
-  import Led from '../../ui/components/Led.svelte';
   import Toggle from '../../ui/components/Toggle.svelte';
   import { engineState, meterValue } from '../../engine/engine.svelte';
   import { patch } from '../../patch/patch.svelte';
@@ -105,22 +104,24 @@
   {#each STEPS as n (n)}
     {@const onId = stepParam(bank, 'on', n)}
     {@const on = (module.params[onId] ?? 0) >= 0.5}
-    <div class="step" class:off={!on} class:beyond={n > len}>
-      <Led level={current === n ? 1 : 0} signal="pitch" label={current === n ? `Step ${n} playing` : ''} />
-      {#if tab === 'notes'}
-        <ParamKnob {module} {def} param={stepParam(bank, 'pitch', n)} size="lg" />
-        <Toggle
-          pressed={on}
-          label={on ? 'On' : 'Off'}
-          title={`Step ${n} on/off`}
-          tone="gate"
-          onchange={(p) => (module.params[onId] = p ? 1 : 0)}
-        />
-      {:else if tab === 'mod'}
-        <ParamSlider {module} {def} param={stepParam(bank, 'mod', n)} label={String(n)} signal="cv" height={76} />
-      {:else}
-        <ParamSlider {module} {def} param={stepParam(bank, 'chance', n)} label={String(n)} signal="gate" height={76} />
-      {/if}
+    <div class="step" class:off={!on} class:beyond={n > len} class:current={current === n}>
+      <!-- The lane on top follows the tab; the gate switch below is always there, so every tab shows which steps play. -->
+      <div class="lane" class:off={!on && tab !== 'notes'}>
+        {#if tab === 'notes'}
+          <ParamKnob {module} {def} param={stepParam(bank, 'pitch', n)} size="lg" />
+        {:else if tab === 'mod'}
+          <ParamSlider {module} {def} param={stepParam(bank, 'mod', n)} label={String(n)} signal="cv" height={68} />
+        {:else}
+          <ParamSlider {module} {def} param={stepParam(bank, 'chance', n)} label={String(n)} signal="gate" height={68} />
+        {/if}
+      </div>
+      <Toggle
+        pressed={on}
+        label={on ? 'On' : 'Off'}
+        title={current === n ? `Step ${n} on/off (playing now)` : `Step ${n} on/off`}
+        tone="gate"
+        onchange={(p) => (module.params[onId] = p ? 1 : 0)}
+      />
     </div>
   {/each}
 </div>
@@ -235,8 +236,6 @@
     margin-bottom: var(--space-2);
   }
   .steps {
-    /* Every lane takes the same height, so switching tabs does not resize the module. */
-    min-height: 127px;
     display: flex;
     justify-content: space-between;
   }
@@ -249,6 +248,21 @@
   }
   .step :global(.toggle) {
     width: 34px;
+  }
+  /* The lane (knob or slider) takes the same room on every tab; the gate switch sits below it. */
+  .lane {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 103px;
+  }
+  /* The step that plays now: a ring around its gate switch. */
+  .step.current :global(.toggle) {
+    outline: 2px solid var(--signal-pitch);
+    outline-offset: 1px;
+  }
+  .lane.off {
+    opacity: 0.45;
   }
   .step.off :global(.knob) {
     opacity: 0.45;
