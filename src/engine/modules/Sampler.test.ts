@@ -219,6 +219,52 @@ describe('Sampler attack and decay', () => {
     expect(plain.L[Math.round(0.1 * SR)]).toBeCloseTo(0.5 * 0.25, 2);
   });
 
+  it('with Velocity on, the level input scales the knob instead of adding to it', () => {
+    // Knob 0.7, signal 0.4: Add would clip at 1, Multiply gives 0.7 · 0.4.
+    const add = run(sampler(flat2(), { level: 0.7 }), 0.2, pulseAt(0), undefined, { level: () => 0.4 });
+    expect(add.L[SR * 0.18]).toBeCloseTo(0.5 * 1, 3);
+    const mult = run(sampler(flat2(), { level: 0.7, levelmode: 1 }), 0.2, pulseAt(0), undefined, { level: () => 0.4 });
+    expect(mult.L[SR * 0.18]).toBeCloseTo(0.5 * 0.7 * 0.4, 3);
+    // A signal of 1 leaves the knob as it is, 0 silences, and negative or too large values are limited.
+    const full = run(sampler(flat2(), { level: 0.7, levelmode: 1 }), 0.2, pulseAt(0), undefined, { level: () => 1 });
+    expect(full.L[SR * 0.18]).toBeCloseTo(0.5 * 0.7, 3);
+    const none = run(sampler(flat2(), { level: 0.7, levelmode: 1 }), 0.2, pulseAt(0), undefined, { level: () => -0.5 });
+    expect(Math.abs(none.L[SR * 0.18]!)).toBeLessThan(1e-3);
+    const over = run(sampler(flat2(), { level: 0.7, levelmode: 1 }), 0.2, pulseAt(0), undefined, { level: () => 3 });
+    expect(over.L[SR * 0.18]).toBeCloseTo(0.5 * 0.7, 3);
+    // Nothing patched: the knob alone, in either mode.
+    const plain = run(sampler(flat2(), { level: 0.7, levelmode: 1 }), 0.2, pulseAt(0));
+    expect(plain.L[SR * 0.18]).toBeCloseTo(0.5 * 0.7, 3);
+  });
+
+  it('with Velocity on, the level is taken when the note starts: later changes do not touch the playing sample', () => {
+    // Signal 0.8 at the gate, then 0 (a following step at 0 %): the sample still plays out at 0.8.
+    const s = sampler(flat2(), { level: 1, levelmode: 1 });
+    const { L } = run(s, 1.5, pulseAt(0), undefined, { level: (i) => (i < 1000 ? 0.8 : 0) });
+    expect(L[SR * 0.5]).toBeCloseTo(0.5 * 0.8, 3);
+    expect(L[SR * 1.5 - 10]).toBeCloseTo(0.5 * 0.8, 3);
+  });
+
+  it('a new note starts at its own level at once (a velocity does not glide in from the last note)', () => {
+    // Knob 0 and a level signal of 1: the very first note is at full level from its first samples.
+    const first = run(sampler(flat2(), { level: 0 }), 0.05, pulseAt(0), undefined, { level: () => 1 });
+    expect(first.L[3]).toBeCloseTo(0.5, 3);
+    // Two notes: the signal is 0.2 for the first and 1 for the second; the second starts at 1, not gliding up.
+    const gate = (i: number) => (i >= 0 && i < 100) || (i >= 4800 && i < 4900) ? 1 : 0;
+    const two = run(sampler(flat2(), { level: 0, decay: 0.005 }), 0.2, gate, undefined, { level: (i) => (i < 4800 ? 0.2 : 1) });
+    expect(two.L[3]).toBeCloseTo(0.1, 3);
+    expect(two.L[5100]).toBeCloseTo(0.5, 3); // once the old voice has faded out
+  });
+
+  it('a note that is retriggered with another level keeps the old voice at its old level while it fades out', () => {
+    // Long sample, level 0.2 then 1: around the retrigger the output never jumps by more than the new voice's own start.
+    const gate = (i: number) => (i >= 0 && i < 100) || (i >= 4800 && i < 4900) ? 1 : 0;
+    const { L } = run(sampler(flat2(), { level: 0 }), 0.2, gate, undefined, { level: (i) => (i < 4800 ? 0.2 : 1) });
+    // Old voice (0.5 · 0.2 = 0.1) fades out over 3 ms while the new one (0.5) begins: the sum stays between them.
+    for (let i = 4795; i < 4820; i++) expect(L[i]!).toBeGreaterThan(0.09);
+    expect(Math.max(...L.subarray(4795, 4900))).toBeLessThan(0.62);
+  });
+
   it('a moving tune signal never clicks and never gives NaN', () => {
     const s = sampler(flat2(), { decay: 0.005 });
     const { L } = run(s, 0.5, pulseAt(0), undefined, {
