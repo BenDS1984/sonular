@@ -62,6 +62,7 @@ so a desktop build could swap them out.
 | Oscillator (saw; 2026-11-27: runs at twice the rate with a half-band filter, was 10.0 µs / 0.37 % with one-rate BLEP) | 15.7 | 0.59 % |
 | Mixer (4 stereo channels, 8 inputs, 2026-11-27; was 3.7 µs as 4 mono channels) | 3.2 | 0.12 % |
 | Reverb (input diffusion, equal L/R output, 2026-11-18) | 19.9 | 0.75 % |
+| Reverb + low/high cut (2026-11-30) | 20.9 | 0.78 % |
 | Output | 0.9 | 0.03 % |
 | Clock | 1.4 | 0.05 % |
 | Sequencer | 0.6 | 0.02 % |

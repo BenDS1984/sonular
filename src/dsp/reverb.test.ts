@@ -291,6 +291,19 @@ describe('Reverb', () => {
     expect(spread).toBeLessThan(4.5);
   });
 
+  // Low cut / High cut on the reverb: measured as the level of a frequency band of the wet signal (mix 1).
+  const wetBand = (params: Record<string, number>, hz: number) => {
+    const { L } = render(reverb({ size: 1, mix: 1, predelay: 0, ...params }), 2, noise(0.5));
+    return rms(bandpass(L.subarray(SR / 2), hz));
+  };
+
+  it('cuts the lows with Low cut and the highs with High cut', () => {
+    expect(db(wetBand({ lowcut: 1000 }, 100) / wetBand({}, 100))).toBeLessThan(-12);
+    expect(db(wetBand({ highcut: 1000 }, 6000) / wetBand({}, 6000))).toBeLessThan(-12);
+    // ...and leave the middle alone.
+    expect(Math.abs(db(wetBand({ lowcut: 100, highcut: 10000 }, 1500) / wetBand({}, 1500)))).toBeLessThan(0.6);
+  });
+
   it('stays stable and finite at extreme settings', () => {
     const dsp = reverb({ size: 12, damping: 0, predelay: 150, mix: 1 });
     const loud = render(dsp, 8, noise(1));
@@ -316,6 +329,10 @@ describe('Reverb', () => {
     ['predelay', 150, 0],
     ['mix', 0, 1],
     ['mix', 1, 0],
+    ['lowcut', 20, 1000],
+    ['lowcut', 1000, 20],
+    ['highcut', 20000, 1000],
+    ['highcut', 1000, 20000],
   ];
   for (const [param, from, to] of KNOB_JUMPS) {
     it(`does not click when ${param} jumps from ${from} to ${to}`, () => {

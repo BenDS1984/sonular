@@ -23,6 +23,9 @@ export const reverb: ModuleDefinition = {
     { id: 'predelay', label: 'Pre-delay', min: 0, max: 150, default: 10, format: 'ms' },
     { id: 'damping', label: 'Damping', min: 0, max: 1, default: 0.5, format: 'percent' },
     { id: 'mix', label: 'Mix', min: 0, max: 1, default: 0.3, format: 'percent' },
+    // Filters on the reverb only; the defaults are neutral, so older patches sound the same.
+    { id: 'lowcut', label: 'Low cut', min: 20, max: 1000, default: 20, scale: 'log', format: 'hz' },
+    { id: 'highcut', label: 'High cut', min: 1000, max: 20000, default: 20000, scale: 'log', format: 'hz' },
   ],
   panel: ReverbPanel,
   engine: 'faust:reverb',

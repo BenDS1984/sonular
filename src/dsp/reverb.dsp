@@ -37,7 +37,11 @@
 //             take by themselves)
 // - damping:  0..1, how quickly the highs die away (0 = bright, 1 = dark); at the default 0.5
 //             4 kHz decays in about half and 8 kHz in about a third of the midrange time
+// - lowcut:   20..1000 Hz, 2nd-order high-pass on the reverb only (20 Hz = effectively off)
+// - highcut:  1000..20000 Hz, 2nd-order low-pass on the reverb only (20 kHz = effectively off)
 // - mix:      0..1, dry/wet with an equal-power law
+//
+// The EQ sits on the reverb signal only, so the dry signal stays untouched.
 //
 // The tail declaration only has to cover the pre-delay: the engine also waits until the
 // outputs themselves have fallen silent before it puts the module to sleep.
@@ -55,6 +59,8 @@ size     = hslider("size", 2.5, 0.3, 12, 0.01);
 predelay = hslider("predelay", 10, 0, 150, 0.1);
 damping  = hslider("damping", 0.5, 0, 1, 0.001);
 mix      = hslider("mix", 0.3, 0, 1, 0.001);
+lowcut   = hslider("lowcut", 20, 20, 1000, 0.1);
+highcut  = hslider("highcut", 20000, 1000, 20000, 1);
 
 // Smoothing (~20 ms) that jumps straight to the value on the very first sample, so a module
 // created with saved settings starts in the right state instead of gliding there.
@@ -140,7 +146,7 @@ decorrL = fi.allpass_comb(2048, dsamples(0.0113), 0.6) : fi.allpass_comb(2048, d
         : fi.allpass_comb(4096, dsamples(0.0331), 0.55) : fi.allpass_comb(4096, dsamples(0.0353), 0.5);
 decorrR = fi.allpass_comb(2048, dsamples(0.0137), 0.6) : fi.allpass_comb(2048, dsamples(0.0211), 0.6)
         : fi.allpass_comb(4096, dsamples(0.0297), 0.55) : fi.allpass_comb(4096, dsamples(0.0389), 0.5);
-outmix = !, _, _, !, !, !, !, ! : + : *(wetGain) <: decorrL, decorrR;
+outmix = !, _, _, !, !, !, !, ! : + : *(wetGain) : eq <: decorrL, decorrR;
 
 // Input diffusion: four allpasses per side, after Dattorro (input diffusion 0.75 / 0.625).
 // The two sides use different delay times, so left and right stay decorrelated.
@@ -151,6 +157,32 @@ diffuser(t1, t2, t3, t4) = fi.allpass_comb(4096, dsamples(t1), 0.75)
                          : fi.allpass_comb(4096, dsamples(t4), 0.625);
 diffuseL = diffuser(0.00477, 0.00360, 0.01273, 0.00931);
 diffuseR = diffuser(0.00513, 0.00391, 0.01187, 0.00863);
+
+// EQ on the reverb signal: 2nd-order high-pass and 2nd-order low-pass, built on a
+// trapezoidal state-variable filter (Cytomic / Zavalishin). That topology stays stable and quiet
+// when its frequency moves quickly (plain biquad coefficients blew up when interpolated between
+// far-apart frequencies). The frequency term g = tan(pi f / SR) is computed once per block from the
+// raw control and smoothed per sample with a one-pole, which is far cheaper than a tan() per sample.
+// The EQ runs once on the mono signal before the stereo decorrelators; both are linear, so the
+// order makes no difference to the sound but halves the cost.
+eqSmooth(x) = x : si.smooth(ba.tau2pole(0.02) * (1 - first));
+svf(g, k, x) = (loop ~ (_, _)) : (!, !, _, _)
+with {
+  a1 = 1 / (1 + g * (g + k));
+  a2 = g * a1;
+  a3 = g * a2;
+  loop(ic1, ic2) = 2 * v1 - ic1, 2 * v2 - ic2, v1, v2
+  with {
+    v3 = x - ic2;
+    v1 = a1 * ic1 + a2 * v3;
+    v2 = ic2 + a2 * ic1 + a3 * v3;
+  };
+};
+gOf(f) = tan(ma.PI * f / ma.SR) : eqSmooth;
+kq = sqrt(2.0);
+eqHP(x) = x - (svf(gOf(lowcut), kq, x) : (*(kq), _) :> _);
+eqLP(x) = svf(gOf(min(highcut, 0.45 * ma.SR)), kq, x) : (!, _);
+eq = eqHP : eqLP;
 
 wet = (inDelay : diffuseL), (inDelay : diffuseR) : re.zita_distrib2(N) : fdn : outmix;
 
