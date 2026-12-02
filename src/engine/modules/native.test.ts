@@ -407,3 +407,65 @@ describe('Clock, Sequencer and Envelope in a patch', () => {
     expect(estimateFrequency(L.subarray(600))).toBeCloseTo(261.63, 0);
   });
 });
+
+describe('Sequencer mod lane and chance', () => {
+  const period = 4800;
+  const clock = (_c: number, i: number) => pulses(period)(i);
+
+  function allOn() {
+    const seq = new Sequencer();
+    for (let s = 1; s <= 8; s++) seq.setParam(`on${s}`, 1);
+    return seq;
+  }
+
+  it('sends each step\'s mod value on the mod output and holds it between clock pulses', () => {
+    const seq = allOn();
+    const values = [0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8];
+    values.forEach((v, s) => seq.setParam(`mod${s + 1}`, v));
+    const [, , mod] = run(seq, (period * 8) / SR, clock);
+    values.forEach((v, s) => {
+      expect(mod![s * period + 10]).toBeCloseTo(v, 6); // at the start of the step
+      expect(mod![s * period + period - 10]).toBeCloseTo(v, 6); // held after the pulse ended
+    });
+  });
+
+  it('leaves the mod value at 100 % until it is set', () => {
+    const [, , mod] = run(allOn(), 0.2, clock);
+    expect(Math.min(...mod!)).toBe(1);
+  });
+
+  it('plays every step at 100 % chance and none at 0 %', () => {
+    const seq = allOn();
+    const [, always] = run(seq, (period * 8) / SR, clock);
+    expect(risingEdges(always!).length).toBe(8);
+    for (let s = 1; s <= 8; s++) seq.setParam(`chance${s}`, 0);
+    const [, never] = run(seq, (period * 16) / SR, clock);
+    expect(Math.max(...never!)).toBe(0);
+  });
+
+  it('plays about half of the steps at 50 % chance, and still moves the mod value on skipped steps', () => {
+    const seq = allOn();
+    for (let s = 1; s <= 8; s++) {
+      seq.setParam(`chance${s}`, 0.5);
+      seq.setParam(`mod${s}`, s % 2 ? 0.25 : 0.75);
+    }
+    const steps = 800;
+    const [, gate, mod] = run(seq, (period * steps) / SR, clock);
+    const played = risingEdges(gate!).length / steps;
+    expect(played).toBeGreaterThan(0.43);
+    expect(played).toBeLessThan(0.57);
+    // The mod lane keeps alternating whether or not the step played.
+    for (let n = 0; n < 16; n++) expect(mod![n * period + 10]).toBeCloseTo(n % 2 === 0 ? 0.25 : 0.75, 6);
+  });
+
+  it('keeps the chance of a step per pattern', () => {
+    const seq = allOn();
+    seq.setParam('b2on1', 1);
+    seq.setParam('b2chance1', 0);
+    seq.setParam('len', 1);
+    seq.setParam('b2len', 1);
+    seq.setParam('bank', 1);
+    const [, gate] = run(seq, (period * 10) / SR, clock);
+    expect(Math.max(...gate!)).toBe(0);
+  });
+});

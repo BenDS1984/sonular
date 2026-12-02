@@ -12,12 +12,15 @@ const LOW = 0.4;
  * Input 0: clock. Every rising edge moves to the next step (the first edge plays step 1).
  * Output 0: pitch, 1 per octave, 0 = C4 (the step's semitones / 12). Changes exactly on the
  *           clock edge and holds between edges, so a release tail keeps its note.
- * Output 1: gate. Follows the clock pulse while the current step is on; stays low on steps
- *           that are off.
+ * Output 1: gate. Follows the clock pulse while the current step is on and its chance came up;
+ *           stays low on steps that are off or were skipped by chance.
+ * Output 2: mod. The step's mod value (0..1, "mod1".. / "b2mod1"..), held between clock edges. It
+ *           keeps following the steps even when chance skips one, so only the note drops out.
  *
  * Parameters: "pitch1".."pitch8" in semitones (−24..+24 around C4), "on1".."on8" (0/1) for pattern
  * A, "b2pitch1".."b8on8" for the others, and "bank" (0..7), the pattern that plays. Switching
  * pattern while playing keeps the step going: the next step is simply read from the new pattern.
+ * "chance1".. (0..1) is the chance that a step plays, drawn on each clock edge.
  * "len" (1..8, "b2len".. for the others) is how many steps of a pattern play before it starts over.
  * Input 1: pattern (optional). With a cable patched in, 0..1 is spread over "range" patterns (1..8, default 8) and
  * added to the pattern chosen with the knob (wrapping from H to A). It is read on each clock pulse, so the
@@ -27,7 +30,7 @@ const LOW = 0.4;
  */
 export class Sequencer implements DspModule {
   readonly numInputs = 2;
-  readonly numOutputs = 2;
+  readonly numOutputs = 3;
   /** Holds its pitch indefinitely, so it never sleeps. */
   readonly tailSeconds = Infinity;
   /**
@@ -40,6 +43,12 @@ export class Sequencer implements DspModule {
   /** All patterns after each other: pattern b, step s at b * 8 + s. */
   private readonly pitch = new Float32Array(SEQUENCER_BANKS * SEQUENCER_STEPS);
   private readonly on = new Uint8Array(SEQUENCER_BANKS * SEQUENCER_STEPS);
+  private readonly mod = new Float32Array(SEQUENCER_BANKS * SEQUENCER_STEPS).fill(1);
+  private readonly chance = new Float32Array(SEQUENCER_BANKS * SEQUENCER_STEPS).fill(1);
+  /** Whether the current step passed its chance draw. */
+  private plays = true;
+  /** State of the random generator (xorshift32), seeded differently for each sequencer. */
+  private rng = ((Math.random() * 0xffffffff) >>> 0) || 1;
   /** Offset of the chosen pattern (parameter "bank") in the arrays. */
   private base = 0;
   /** Length of each pattern, 1..8. */
@@ -83,7 +92,9 @@ export class Sequencer implements DspModule {
     if (!p) return;
     const i = p.bank * SEQUENCER_STEPS + p.step;
     if (p.kind === 'pitch') this.pitch[i] = Math.round(value) / 12;
-    else this.on[i] = value >= 0.5 ? 1 : 0;
+    else if (p.kind === 'on') this.on[i] = value >= 0.5 ? 1 : 0;
+    else if (p.kind === 'mod') this.mod[i] = Math.min(1, Math.max(0, value));
+    else this.chance[i] = Math.min(1, Math.max(0, value));
   }
 
   /** Work out which pattern plays: the knob plus the cv shift, wrapping from H back to A. */
@@ -110,8 +121,10 @@ export class Sequencer implements DspModule {
     const cv = inputs[1]!;
     const pitchOut = outputs[0]!;
     const gateOut = outputs[1]!;
+    const modOut = outputs[2]!;
     let step = this.step;
     let high = this.clockHigh;
+    let plays = this.plays;
     // Before the first clock pulse there is no step to wait for: follow the cv straight away.
     if (this.cvConnected && step < 0) this.setShift(this.shiftFor(cv[0]!));
     for (let i = 0; i < frames; i++) {
@@ -121,6 +134,9 @@ export class Sequencer implements DspModule {
         // The pattern is chosen on the pulse, so it changes with the next step and never mid-step.
         if (this.cvConnected) this.setShift(this.shiftFor(cv[i]!));
         step = (step + 1) % this.curLen;
+        // Chance: 100 % always plays and 0 % never does, without drawing a number.
+        const c = this.chance[this.base + step]!;
+        plays = c >= 1 || (c > 0 && this.random() < c);
       } else if (high && c < LOW) {
         high = false;
       }
@@ -128,10 +144,22 @@ export class Sequencer implements DspModule {
       if (step >= this.curLen) step = 0;
       const s = this.base + (step < 0 ? 0 : step);
       pitchOut[i] = this.pitch[s]!;
-      gateOut[i] = high && step >= 0 && this.on[s] ? 1 : 0;
+      gateOut[i] = high && step >= 0 && plays && this.on[s] ? 1 : 0;
+      modOut[i] = this.mod[s]!;
     }
+    this.plays = plays;
     this.step = step;
     this.clockHigh = high;
+  }
+
+  /** A random number in 0..1 (xorshift32). */
+  private random(): number {
+    let x = this.rng;
+    x ^= x << 13;
+    x ^= x >>> 17;
+    x ^= x << 5;
+    this.rng = x >>> 0;
+    return this.rng / 4294967296;
   }
 
   private setShift(shift: number): void {
@@ -146,6 +174,7 @@ export class Sequencer implements DspModule {
   }
 
   reset(): void {
+    this.plays = true;
     this.step = -1;
     this.clockHigh = false;
   }

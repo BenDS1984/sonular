@@ -3,12 +3,23 @@
   import Toggle from '../../ui/components/Toggle.svelte';
   import { engineState, meterValue } from '../../engine/engine.svelte';
   import { patch } from '../../patch/patch.svelte';
+  import Segmented from '../../ui/components/Segmented.svelte';
   import ParamKnob from '../ParamKnob.svelte';
+  import ParamSlider from '../ParamSlider.svelte';
   import type { ModulePanelProps } from '../types';
   import { bankClipboard, bankColor } from './bankClipboard.svelte';
   import { bankLetter, copyBankValues, readBank, SEQUENCER_BANKS, SEQUENCER_STEPS, lenParam, stepParam } from './banks';
 
   let { module, def }: ModulePanelProps = $props();
+
+  type Tab = 'notes' | 'mod' | 'chance';
+  // Which lane is shown (only a view setting, not saved in the patch).
+  let tab = $state<Tab>('notes');
+  const TABS: { value: Tab; label: string; title: string }[] = [
+    { value: 'notes', label: 'Notes', title: 'Pitch and on/off per step' },
+    { value: 'mod', label: 'Mod', title: 'Modulation value per step, sent to the mod output (e.g. a velocity)' },
+    { value: 'chance', label: 'Chance', title: 'Chance that each step plays' },
+  ];
 
   const STEPS = Array.from({ length: SEQUENCER_STEPS }, (_, i) => i + 1);
   const BANKS = Array.from({ length: SEQUENCER_BANKS }, (_, i) => i);
@@ -86,20 +97,30 @@
   <button type="button" class="btn small" disabled={range >= SEQUENCER_BANKS} title="Pattern mod range: more patterns" aria-label="Pattern mod range: more patterns" onclick={() => setRange(range + 1)}>+</button>
 </div>
 
+<div class="tabs">
+  <Segmented bind:value={tab} options={TABS} label="Lane" signal="pitch" fill />
+</div>
+
 <div class="steps">
   {#each STEPS as n (n)}
     {@const onId = stepParam(bank, 'on', n)}
     {@const on = (module.params[onId] ?? 0) >= 0.5}
     <div class="step" class:off={!on} class:beyond={n > len}>
       <Led level={current === n ? 1 : 0} signal="pitch" label={current === n ? `Step ${n} playing` : ''} />
-      <ParamKnob {module} {def} param={stepParam(bank, 'pitch', n)} size="sm" />
-      <Toggle
-        pressed={on}
-        label={on ? 'On' : 'Off'}
-        title={`Step ${n} on/off`}
-        tone="gate"
-        onchange={(p) => (module.params[onId] = p ? 1 : 0)}
-      />
+      {#if tab === 'notes'}
+        <ParamKnob {module} {def} param={stepParam(bank, 'pitch', n)} size="lg" />
+        <Toggle
+          pressed={on}
+          label={on ? 'On' : 'Off'}
+          title={`Step ${n} on/off`}
+          tone="gate"
+          onchange={(p) => (module.params[onId] = p ? 1 : 0)}
+        />
+      {:else if tab === 'mod'}
+        <ParamSlider {module} {def} param={stepParam(bank, 'mod', n)} label={String(n)} signal="cv" height={76} />
+      {:else}
+        <ParamSlider {module} {def} param={stepParam(bank, 'chance', n)} label={String(n)} signal="gate" height={76} />
+      {/if}
     </div>
   {/each}
 </div>
@@ -210,7 +231,12 @@
   .step.beyond {
     opacity: 0.35;
   }
+  .tabs {
+    margin-bottom: var(--space-2);
+  }
   .steps {
+    /* Every lane takes the same height, so switching tabs does not resize the module. */
+    min-height: 127px;
     display: flex;
     justify-content: space-between;
   }
@@ -219,7 +245,7 @@
     flex-direction: column;
     align-items: center;
     gap: 6px;
-    width: 44px;
+    width: 52px;
   }
   .step :global(.toggle) {
     width: 34px;

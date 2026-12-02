@@ -19,7 +19,7 @@ describe('sequencer banks', () => {
 
   it('defines every step of every bank and the chosen bank', () => {
     const ids = sequencer.params.map((p) => p.id);
-    expect(ids).toHaveLength(8 * 17 + 2);
+    expect(ids).toHaveLength(8 * 33 + 2);
     for (let b = 0; b < 8; b++) for (const id of bankParams(b)) expect(ids).toContain(id);
     expect(ids).toContain('bank');
   });
@@ -28,6 +28,17 @@ describe('sequencer banks', () => {
     const switches = sequencer.params.filter((p) => parseStepParam(p.id)?.kind === 'on');
     expect(switches).toHaveLength(64);
     for (const p of switches) expect(p.default).toBe(0);
+  });
+
+  it('gives every step a mod value and a chance that start at 100 %', () => {
+    for (const kind of ['mod', 'chance'] as const) {
+      const specs = sequencer.params.filter((p) => parseStepParam(p.id)?.kind === kind);
+      expect(specs).toHaveLength(64);
+      for (const p of specs) expect(p.default).toBe(1);
+    }
+    expect(stepParam(0, 'mod', 2)).toBe('mod2');
+    expect(stepParam(3, 'chance', 8)).toBe('b4chance8');
+    expect(parseStepParam('b4chance8')).toEqual({ bank: 3, kind: 'chance', step: 7 });
   });
 
   it('copies one bank into another', () => {

@@ -10,8 +10,8 @@ export const sequencer: ModuleDefinition = {
   version: 1,
   title: 'Sequencer',
   category: 'Sequencing',
-  description: 'Up to eight steps with a note and an on/off switch each, moved on by a clock, in eight patterns (A–H) that each have their own length. A modulation signal on the pattern input switches between the patterns.',
-  summary: 'Eight steps in eight patterns, moved on by a clock.',
+  description: 'Up to eight steps with a note, an on/off switch, a modulation value and a chance each, moved on by a clock, in eight patterns (A–H) that each have their own length. The mod output can shape a level (velocity) per step. A modulation signal on the pattern input switches between the patterns.',
+  summary: 'Eight steps with note, mod and chance, in eight patterns.',
   signal: 'pitch',
   width: 464,
   inputs: [
@@ -21,6 +21,7 @@ export const sequencer: ModuleDefinition = {
   outputs: [
     { id: 'pitch', label: 'pitch', signal: 'pitch' },
     { id: 'gate', label: 'gate', signal: 'gate' },
+    { id: 'mod', label: 'mod', signal: 'cv' },
   ],
   params: [
     ...BANKS.flatMap((b) => [
@@ -46,6 +47,28 @@ export const sequencer: ModuleDefinition = {
           default: 0,
           step: 1,
           format: 'toggle',
+        }),
+      ),
+      // The mod lane: a value per step on the mod output (100 % leaves a patched level unchanged).
+      ...STEPS.map(
+        (n): ParamSpec => ({
+          id: stepParam(b, 'mod', n),
+          label: `Mod ${n}`,
+          min: 0,
+          max: 1,
+          default: 1,
+          format: 'percent',
+        }),
+      ),
+      // The chance that each step plays; at 100 % it always does.
+      ...STEPS.map(
+        (n): ParamSpec => ({
+          id: stepParam(b, 'chance', n),
+          label: `Chance ${n}`,
+          min: 0,
+          max: 1,
+          default: 1,
+          format: 'percent',
         }),
       ),
       // How many steps of this pattern play before it starts over.
