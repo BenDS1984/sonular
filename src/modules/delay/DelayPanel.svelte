@@ -1,7 +1,7 @@
 <script lang="ts">
   import Segmented from '../../ui/components/Segmented.svelte';
-  import Toggle from '../../ui/components/Toggle.svelte';
-  import { DELAY_DIVISIONS, DELAY_MODES } from '../../engine/modules/Delay';
+    import { DELAY_MODES, DELAY_MULTIPLES, DELAY_START_DIVISION } from '../../engine/modules/Delay';
+  import { CLOCK_DEFAULTS, CLOCK_RATIOS } from '../../engine/modules/Clock';
   import { meterValue } from '../../engine/engine.svelte';
   import { MOD_METER_OFFSET } from '../../engine/core/types';
   import { patch } from '../../patch/patch.svelte';
@@ -20,15 +20,29 @@
   ];
 
   const param = (id: string, fallback: number) => module.params[id] ?? fallback;
-  const sync = $derived(param('sync', 1) >= 0.5);
+  /** The cable into the clock input, if any: then the knobs count pulses of that clock instead of milliseconds. */
+  const clockCable = $derived(patch.cables.find((c) => c.to.module === module.id && c.to.port === 'clock'));
+  const sync = $derived(clockCable !== undefined);
   const ping = $derived(Math.round(param('routing', 0)) === 1);
 
-  /** One side's delay time in ms: a note of the project tempo, or the knob. */
+  /** The length of one clock pulse in ms (a Clock module's ratio at the project tempo; another source counts as a 1/16 clock). */
+  const pulseMs = $derived.by(() => {
+    const src = clockCable ? patch.modules.find((m) => m.id === clockCable.from.module) : undefined;
+    let perBeat = CLOCK_RATIOS[CLOCK_DEFAULTS[0]!]!.perBeat;
+    if (src?.type === 'clock') {
+      const n = Number(clockCable!.from.port.replace('out', ''));
+      const ratio = CLOCK_RATIOS[Math.round(src.params[`ratio${n}`] ?? CLOCK_DEFAULTS[n - 1] ?? CLOCK_DEFAULTS[0]!)];
+      if (ratio) perBeat = ratio.perBeat;
+    }
+    return 60000 / patch.tempo / perBeat;
+  });
+
+  /** One side's delay time in ms: a multiple of the clock pulse, or the knob. */
   function timeMs(side: 'L' | 'R'): number {
     if (!sync) return param(`time${side}`, side === 'L' ? 375 : 500);
-    const note = DELAY_DIVISIONS[Math.round(param(`div${side}`, side === 'L' ? 2 : 3))]!;
+    const multiple = DELAY_MULTIPLES[Math.round(param(`div${side}`, DELAY_START_DIVISION[side === 'L' ? 0 : 1]!))]!;
     const mode = DELAY_MODES[Math.round(param(`mode${side}`, side === 'L' ? 2 : 0))]!;
-    return (note.beats * mode.factor * 60000) / patch.tempo;
+    return multiple.factor * mode.factor * pulseMs;
   }
 
   interface Echo {
@@ -105,7 +119,7 @@
   <div class="knobs">
     {#each SIDES as side (side)}
       <div class={`side ${side}`}>
-        <!-- One time knob: a note length while synced, milliseconds when free. -->
+        <!-- One time knob: a multiple of the clock pulse while a clock is patched in, milliseconds when free. -->
         <ParamKnob {module} {def} param={sync ? `div${side}` : `time${side}`} compact />
         <button
           type="button"
@@ -126,14 +140,8 @@
         <div class="cell"><ParamKnob {module} {def} param="tape" compact /></div>
         <div class="cell"><ParamKnob {module} {def} param="mix" compact /></div>
       </div>
-      <!-- At the height of the note buttons: tempo sync and the routing. -->
+      <!-- At the height of the note buttons: the routing. -->
       <div class="controls">
-        <Toggle
-          pressed={sync}
-          label="Sync"
-          title="On: delay times are notes of the project tempo. Off: free times in milliseconds."
-          onchange={(p) => (module.params.sync = p ? 1 : 0)}
-        />
         <Segmented
           value={String(ping ? 1 : 0)}
           options={ROUTING}

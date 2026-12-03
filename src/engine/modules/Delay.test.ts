@@ -1,12 +1,16 @@
 import { describe, expect, it } from 'vitest';
 import { BLOCK_SIZE } from '../core/types';
 import { Transport } from '../core/Transport';
-import { Delay, DELAY_DIVISIONS } from './Delay';
+import { Delay, DELAY_MULTIPLES } from './Delay';
 
 const SR = 48000;
 const BPM = 120; // a beat is 0.5 s = 24000 samples
 
-const division = (label: string) => DELAY_DIVISIONS.findIndex((d) => d.label === label);
+/** The delays here follow a 1/16 clock, so a sixteenth is x1, an eighth x2 and a quarter x4. */
+const MULTIPLE_OF: Record<string, string> = { '1/16': 'x1', '1/8': 'x2', '1/4': 'x4' };
+const division = (label: string) => DELAY_MULTIPLES.findIndex((m) => m.label === MULTIPLE_OF[label]);
+/** Which delays have a clock patched in (the clock input is silent for the others). */
+const clocked = new WeakMap<Delay, boolean>();
 
 /** Run the delay for `seconds` with L and R given per sample; returns the outputs. */
 function run(
@@ -20,7 +24,7 @@ function run(
 ): Float32Array[] {
   const total = Math.round(seconds * SR);
   const outs = [new Float32Array(total), new Float32Array(total)];
-  const ins = [new Float32Array(BLOCK_SIZE), new Float32Array(BLOCK_SIZE), new Float32Array(BLOCK_SIZE), new Float32Array(BLOCK_SIZE)];
+  const ins = [0, 1, 2, 3, 4].map(() => new Float32Array(BLOCK_SIZE));
   const blockOuts = [new Float32Array(BLOCK_SIZE), new Float32Array(BLOCK_SIZE)];
   for (let start = 0, b = 0; start < total; start += BLOCK_SIZE, b++) {
     onBlock?.(b);
@@ -38,7 +42,9 @@ function run(
       if (r !== 0) silentR = false;
     }
     t.beginBlock();
-    d.process(ins, [silentL, silentR, !mod.mix, !mod.fb], blockOuts, n);
+    // A 1/16 clock from the transport: high for the first half of every sixteenth.
+    for (let i = 0; i < n; i++) ins[4]![i] = (t.beat + i * t.beatsPerSample) * 4 + 1e-9 - Math.floor((t.beat + i * t.beatsPerSample) * 4 + 1e-9) < 0.5 ? 1 : 0;
+    d.process(ins, [silentL, silentR, !mod.mix, !mod.fb, !clocked.get(d)], blockOuts, n);
     t.endBlock(n);
     outs[0]!.set(blockOuts[0]!.subarray(0, n), start);
     outs[1]!.set(blockOuts[1]!.subarray(0, n), start);
@@ -53,11 +59,15 @@ const impulseBoth = (_ch: 0 | 1, i: number) => (i === 0 ? 1 : 0);
 function setup(params: Record<string, number>, patchedR = false) {
   const t = new Transport(SR);
   t.setTempo(BPM);
-  const d = new Delay(SR, t);
-  const base: Record<string, number> = { mix: 1, tape: 0, feedback: 0, hp: 20, lp: 20000, sync: 1 };
-  for (const [k, v] of Object.entries({ ...base, ...params })) d.setParam(k, v);
-  d.onConnectionsChanged([true, patchedR]);
+  const d = new Delay(SR);
+  const base: Record<string, number> = { mix: 1, tape: 0, feedback: 0, hp: 20, lp: 20000 };
+  const { sync = 1, ...rest } = params; // "sync: 0" = no clock patched, the times are in ms
+  for (const [k, v] of Object.entries({ ...base, ...rest })) d.setParam(k, v);
+  d.onConnectionsChanged([true, patchedR, false, false, sync === 1]);
+  clocked.set(d, sync === 1);
   d.reset();
+  // With a clock, let the delay measure its pulses and settle on the times first.
+  if (sync === 1) run(d, t, 1, () => 0);
   return { d, t };
 }
 
@@ -68,8 +78,8 @@ const peaks = (x: Float32Array, min = 0.05) => {
 };
 
 describe('Dual Delay', () => {
-  it('lasts a note of the tempo: straight, triplet and dotted', () => {
-    // At 120 BPM an eighth is 12000 samples; as a triplet 8000, dotted 18000.
+  it('lasts a multiple of the clock pulse: straight, triplet and dotted', () => {
+    // A 1/16 clock at 120 BPM pulses every 6000 samples: x2 is 12000 samples; as a triplet 8000, dotted 18000.
     for (const [mode, samples] of [
       [0, 12000],
       [1, 8000],
@@ -90,13 +100,22 @@ describe('Dual Delay', () => {
 
   it('follows a tempo change', () => {
     const { d, t } = setup({ divL: division('1/4'), modeL: 0 });
-    // Start at 120 BPM (24000 samples), change to 60 BPM (48000) and give it time to settle.
-    run(d, t, 0.2, () => 0, (b) => b === 0 && t.setTempo(60));
+    // Start at 120 BPM (24000 samples), change to 60 BPM (48000) and give it time to measure and settle.
+    run(d, t, 2.5, () => 0, (b) => b === 0 && t.setTempo(60));
     const [l] = run(d, t, 2, impulse);
     expect(peaks(l!)[0]).toBe(48000);
   });
 
-  it('uses free milliseconds with sync off', () => {
+  it('keeps the last tempo when the clock stops', () => {
+    const { d, t } = setup({ divL: division('1/8'), modeL: 0 });
+    // Stop the pulses (the clock input goes silent), then play an impulse: still 12000 samples.
+    clocked.set(d, false);
+    d.onConnectionsChanged([true, false, false, false, true]);
+    const [l] = run(d, t, 0.6, impulse);
+    expect(peaks(l!)).toEqual([12000]);
+  });
+
+  it('uses free milliseconds with no clock patched', () => {
     const { d, t } = setup({ sync: 0, timeL: 100, timeR: 200 });
     const [l] = run(d, t, 0.3, impulse);
     expect(peaks(l!)).toEqual([4800]);
@@ -200,8 +219,8 @@ describe('Dual Delay', () => {
 
   it('falls silent when the echoes have died out', () => {
     const { d, t } = setup({ sync: 0, timeL: 100, timeR: 200, feedback: 0.3 }, true);
-    // Idle comes one trip through the lines after the last echo (the lines hold 10 s).
-    const [l, r] = run(d, t, 14, impulseBoth);
+    // Idle comes one trip through the lines after the last echo (the lines hold ~22 s).
+    const [l, r] = run(d, t, 30, impulseBoth);
     expect(Math.max(...l!.subarray(l!.length - 20000).map(Math.abs))).toBe(0);
     expect(Math.max(...r!.subarray(r!.length - 20000).map(Math.abs))).toBe(0);
   });

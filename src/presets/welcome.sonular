@@ -400,12 +400,11 @@
         "x": 580,
         "y": 530,
         "params": {
-          "sync": 1,
           "timeL": 375,
-          "divL": 3,
+          "divL": 4,
           "modeL": 0,
           "timeR": 500,
-          "divR": 2,
+          "divR": 3,
           "modeR": 2,
           "feedback": 0.4521994781494138,
           "hp": 99.31847824815023,
@@ -1181,6 +1180,17 @@
         "to": {
           "module": "scope2",
           "port": "b"
+        }
+      },
+      {
+        "id": "c34",
+        "from": {
+          "module": "clock1",
+          "port": "out1"
+        },
+        "to": {
+          "module": "delay1",
+          "port": "clock"
         }
       }
     ],

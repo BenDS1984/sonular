@@ -1,16 +1,24 @@
 import { MOD_METER_OFFSET, type DspModule } from '../core/types';
-import type { Transport } from '../core/Transport';
 
-/** Note lengths for the tempo-synced delay times, indexed by "divL" / "divR" (a quarter note is one beat). */
-export const DELAY_DIVISIONS: readonly { label: string; beats: number }[] = [
-  { label: '1/32', beats: 0.125 },
-  { label: '1/16', beats: 0.25 },
-  { label: '1/8', beats: 0.5 },
-  { label: '1/4', beats: 1 },
-  { label: '1/2', beats: 2 },
-  { label: '1/1', beats: 4 },
+/** A clock input counts as high above this level and as low again below the lower one. */
+const HIGH = 0.6;
+const LOW = 0.4;
+
+/** Delay times as a multiple of the clock's pulse length, indexed by "divL" / "divR" (used only while a clock is patched in). */
+export const DELAY_MULTIPLES: readonly { label: string; factor: number }[] = [
+  { label: 'x1/4', factor: 0.25 },
+  { label: 'x1/2', factor: 0.5 },
+  { label: 'x1', factor: 1 },
+  { label: 'x2', factor: 2 },
+  { label: 'x4', factor: 4 },
+  { label: 'x8', factor: 8 },
+  { label: 'x16', factor: 16 },
+  { label: 'x32', factor: 32 },
+  { label: 'x64', factor: 64 },
 ];
-/** How a note is played, indexed by "modeL" / "modeR": as written, as a triplet (⅔) or dotted (1½). */
+/** The multiple each side starts on: x2 (dotted, see the start modes) on the left and x4 on the right. */
+export const DELAY_START_DIVISION = [DELAY_MULTIPLES.findIndex((m) => m.label === 'x2'), DELAY_MULTIPLES.findIndex((m) => m.label === 'x4')];
+/** How a note is played, indexed by "modeL" / "modeR": as written, as a triplet (⅔) or dotted (1½) of the multiple. */
 export const DELAY_MODES: readonly { label: string; factor: number }[] = [
   { label: 'Straight', factor: 1 },
   { label: 'Triplet', factor: 2 / 3 },
@@ -21,8 +29,8 @@ export const DELAY_ROUTING = ['Stereo', 'Ping-pong'] as const;
 
 /** Free delay times run from 1 ms to this many ms. */
 export const DELAY_FREE_MAX_MS = 5000;
-/** The longest delay the lines hold, in seconds (a dotted whole note at 40 BPM is 9 s). */
-const BUFFER_SECONDS = 10;
+/** The longest delay the lines hold, in seconds (longer times are cut off at what fits). */
+const BUFFER_SECONDS = 20;
 
 /** Where the filters stand open: a low-pass at or above this or a high-pass at or below the other is bypassed. */
 export const DELAY_LP_OPEN_HZ = 19500;
@@ -46,6 +54,24 @@ const FLUTTER_HZ = [5.3, 6.1];
 /** The wobble fades out for delay times below this, where it would swamp the delay itself. */
 const WOBBLE_FULL_SECONDS = 0.08;
 
+/** The shortest delay in samples: the cubic read looks one sample ahead of the delay, and that slot isn't written yet. */
+const MIN_DELAY = 2;
+
+/**
+ * A 4-point cubic (Hermite) read of a delay line at the fractional delay (n + f) samples, where `at` = write
+ * position − n. It keeps the highs that a straight two-point read would roll off at every pass through the loop.
+ */
+function hermite(buf: Float32Array, at: number, mask: number, f: number): number {
+  const ym1 = buf[(at + 1) & mask]!;
+  const y0 = buf[at & mask]!;
+  const y1 = buf[(at - 1) & mask]!;
+  const y2 = buf[(at - 2) & mask]!;
+  const c1 = 0.5 * (y1 - ym1);
+  const c2 = ym1 - 2.5 * y0 + 2 * y1 - 0.5 * y2;
+  const c3 = 0.5 * (y2 - ym1) + 1.5 * (y0 - y1);
+  return ((c3 * f + c2) * f + c1) * f + y0;
+}
+
 /** A soft clip: ~x for small x, leveling off towards ±1 (a cheap stand-in for tanh). */
 function softClip(x: number): number {
   if (x > 3) return 1;
@@ -63,24 +89,24 @@ function softClip(x: number): number {
  * Stereo: each line delays its own side. Ping-pong: the input is summed to mono into the left line;
  * the left line feeds the right and the right feeds the left again, so the echoes bounce.
  *
- * Time: with "sync" on, each line lasts a note value of the project tempo (the tempo in the top
- * bar): "divL"/"divR" pick 1/32 … 1/1 and "modeL"/"modeR" make it straight, a triplet or dotted.
- * With "sync" off, "timeL"/"timeR" set it in ms.
+ * Input 4: clock (optional). With a Clock patched in, each line lasts a multiple of the clock's pulse length
+ * (measured between its last two pulses, so a tempo change is followed from the next pulse, and when the
+ * clock stops the delay keeps the last tempo): "divL"/"divR" pick x1/4 … x64 and "modeL"/"modeR" make it
+ * straight, a triplet or dotted. With nothing patched in, "timeL"/"timeR" set it in ms.
  *
  * Parameters: "feedback" 0..0.95 (both lines), "hp" and "lp" in Hz (the filters in the loop; fully
  * open they are bypassed), "tape" 0..1 (soft saturation in the loop plus a slow wobble of the delay
- * times), "mix" 0..1 (equal-power dry/wet), "routing" (index into DELAY_ROUTING), "sync" 0/1.
+ * times), "mix" 0..1 (equal-power dry/wet), "routing" (index into DELAY_ROUTING).
  *
  * Costs nothing while idle: with no input and nothing left in the lines it skips the work.
  */
 export class Delay implements DspModule {
-  readonly numInputs = 4;
+  readonly numInputs = 5;
   readonly numOutputs = 2;
   /** Echoes can ring for a long time; the module puts itself to sleep when they have died out. */
   readonly tailSeconds = Infinity;
 
   private readonly sampleRate: number;
-  private readonly transport: Transport;
   private readonly size: number;
   private readonly mask: number;
   private readonly timeCoef: number;
@@ -90,9 +116,15 @@ export class Delay implements DspModule {
   private write = 0;
 
   // Targets, set by the parameters.
-  private sync = 1;
+  private clockConnected = false;
+  private clockHigh = false;
+  /** Whether a pulse has been seen since the clock was patched in (the first one only starts the count). */
+  private clockSeen = false;
+  private sinceEdge = 0;
+  /** Samples between the clock's pulses, smoothed (0 until there have been two). */
+  private period = 0;
   private timeMs = [375, 500];
-  private division = [2, 3];
+  private division = [...DELAY_START_DIVISION];
   private mode = [2, 0];
   private feedback = 0.4;
   private hp = DELAY_HP_OPEN_HZ;
@@ -142,9 +174,8 @@ export class Delay implements DspModule {
   private idle = true;
   private rightConnected = false;
 
-  constructor(sampleRate: number, transport: Transport) {
+  constructor(sampleRate: number) {
     this.sampleRate = sampleRate;
-    this.transport = transport;
     let size = 1024;
     while (size < BUFFER_SECONDS * sampleRate + 4) size *= 2;
     this.size = size;
@@ -167,13 +198,10 @@ export class Delay implements DspModule {
         if (side >= 0) this.timeMs[side] = Math.min(DELAY_FREE_MAX_MS, Math.max(1, value));
         break;
       case 'div':
-        if (side >= 0) this.division[side] = Math.max(0, Math.min(DELAY_DIVISIONS.length - 1, Math.round(value)));
+        if (side >= 0) this.division[side] = Math.max(0, Math.min(DELAY_MULTIPLES.length - 1, Math.round(value)));
         break;
       case 'mode':
         if (side >= 0) this.mode[side] = Math.max(0, Math.min(DELAY_MODES.length - 1, Math.round(value)));
-        break;
-      case 'sync':
-        this.sync = value >= 0.5 ? 1 : 0;
         break;
       case 'feedback':
         this.feedback = Math.min(0.95, Math.max(0, value));
@@ -198,18 +226,58 @@ export class Delay implements DspModule {
 
   onConnectionsChanged(inputsConnected: readonly boolean[]): void {
     this.rightConnected = !!inputsConnected[1];
+    const clocked = !!inputsConnected[4];
+    if (clocked !== this.clockConnected) {
+      // A clock patched in (or out) starts measuring afresh.
+      this.clockHigh = false;
+      this.clockSeen = false;
+      this.sinceEdge = 0;
+      this.period = 0;
+    }
+    this.clockConnected = clocked;
   }
 
-  /** The delay time of one side in samples: a note of the project tempo, or the knob's milliseconds. */
+  /** Measures the clock's pulse length (rising edge to rising edge). Runs also while the delay sleeps, so no pulse is missed. */
+  private trackClock(clock: Float32Array, silent: boolean, frames: number): void {
+    if (!this.clockConnected) return;
+    if (silent) {
+      this.clockHigh = false;
+      if (this.clockSeen) this.sinceEdge = Math.min(this.sinceEdge + frames, 1e9);
+      return;
+    }
+    let high = this.clockHigh;
+    let since = this.sinceEdge;
+    let period = this.period;
+    for (let i = 0; i < frames; i++) {
+      const c = clock[i]!;
+      if (!high && c > HIGH) {
+        high = true;
+        if (this.clockSeen) {
+          const measured = Math.max(1, since);
+          // A tempo change is taken over at once; the one-sample jitter of a pulse that falls between two samples is averaged out.
+          period = period === 0 || Math.abs(measured - period) > 0.1 * period ? measured : period + 0.2 * (measured - period);
+        }
+        this.clockSeen = true;
+        since = 0;
+      } else if (high && c < LOW) {
+        high = false;
+      }
+      if (this.clockSeen) since++;
+    }
+    this.clockHigh = high;
+    this.sinceEdge = Math.min(since, 1e9);
+    this.period = period;
+  }
+
+  /** The delay time of one side in samples: a multiple of the clock's pulse length, or the knob's milliseconds. */
   private targetSamples(side: number): number {
     let t: number;
-    if (this.sync) {
-      const beats = DELAY_DIVISIONS[this.division[side]!]!.beats * DELAY_MODES[this.mode[side]!]!.factor;
-      t = beats / this.transport.beatsPerSample;
+    if (this.clockConnected && this.period > 0) {
+      t = DELAY_MULTIPLES[this.division[side]!]!.factor * DELAY_MODES[this.mode[side]!]!.factor * this.period;
     } else {
       t = (this.timeMs[side]! * this.sampleRate) / 1000;
     }
-    return Math.min(this.size - 2, Math.max(1, t));
+    return Math.min(this.size - 4, Math.max(MIN_DELAY, t));
   }
 
   process(inputs: readonly Float32Array[], silent: readonly boolean[], outputs: readonly Float32Array[], frames: number): void {
@@ -217,6 +285,7 @@ export class Delay implements DspModule {
     const outR = outputs[1]!;
     const inLSilent = silent[0]!;
     const inRSilent = this.rightConnected ? silent[1]! : inLSilent;
+    this.trackClock(inputs[4]!, silent[4]!, frames);
 
     if (inLSilent && inRSilent && this.idle) {
       outL.fill(0, 0, frames);
@@ -345,24 +414,20 @@ export class Delay implements DspModule {
       fr1 = nfr1;
       let eL = dL + tape * wobL * (wowDepth * wi0 + flutDepth * fi0);
       let eR = dR + tape * wobR * (wowDepth * wi1 + flutDepth * fi1);
-      if (eL < 1) eL = 1;
-      if (eR < 1) eR = 1;
+      if (eL < MIN_DELAY) eL = MIN_DELAY;
+      if (eR < MIN_DELAY) eR = MIN_DELAY;
 
       const xl = inLSilent ? 0 : inL[i]!;
       const xr = inRSilent ? 0 : inR[i]!;
       const mono = 0.5 * (xl + xr);
 
-      // Read both lines, interpolating between the two nearest samples.
+      // Read both lines, interpolating between the four nearest samples (cubic: echoes keep their brightness at any tempo).
       const nL = Math.floor(eL);
       const fL = eL - nL;
-      const aL = (w - nL) & mask;
-      const cL = (aL - 1) & mask;
-      const yL = bL[aL]! * (1 - fL) + bL[cL]! * fL;
+      const yL = hermite(bL, w - nL, mask, fL);
       const nR = Math.floor(eR);
       const fR = eR - nR;
-      const aR = (w - nR) & mask;
-      const cR = (aR - 1) & mask;
-      const yR = bR[aR]! * (1 - fR) + bR[cR]! * fR;
+      const yR = hermite(bR, w - nR, mask, fR);
 
       // Into the lines: stereo = each side its own input and its own feedback. Ping-pong = the mono input
       // into the left line only, and each line fed back into the other.

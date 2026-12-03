@@ -1,10 +1,10 @@
-import { DELAY_DIVISIONS, DELAY_FREE_MAX_MS, DELAY_MODES, DELAY_ROUTING } from '../../engine/modules/Delay';
+import { DELAY_MULTIPLES, DELAY_START_DIVISION, DELAY_FREE_MAX_MS, DELAY_MODES, DELAY_ROUTING } from '../../engine/modules/Delay';
 import type { ModuleDefinition, ParamSpec } from '../types';
 import DelayPanel from './DelayPanel.svelte';
 
 const SIDES = ['L', 'R'] as const;
-/** Start on a dotted eighth on the left and a quarter on the right (375 ms and 500 ms at 120 BPM). */
-const START_DIVISION = [2, 3];
+/** Start on x2 dotted on the left and x4 on the right (3 and 4 pulses; 375 ms and 500 ms at 120 BPM with a 1/16 clock). */
+const START_DIVISION = DELAY_START_DIVISION;
 const START_MODE = [2, 0];
 const FREE_TIMES = [375, 500];
 
@@ -14,8 +14,8 @@ export const delay: ModuleDefinition = {
   title: 'Dual Delay',
   category: 'Effects',
   description:
-    'A left and a right delay line, each a musical time of the project tempo (straight, triplet or dotted) or free in milliseconds. One shared feedback with a high-pass and a low-pass in the loop, tape saturation and wobble, and a dry/wet mix. Stereo or ping-pong. The mix and fdbk inputs move those two knobs from a modulation signal (an LFO, an Envelope). The screen draws the echoes.',
-  summary: 'Stereo delay, synced to tempo, with feedback and tape.',
+    'A left and a right delay line, each free in milliseconds, or a multiple of the pulse of a Clock patched into clock (straight, triplet or dotted), so the echoes follow the tempo. One shared feedback with a high-pass and a low-pass in the loop, tape saturation and wobble, and a dry/wet mix. Stereo or ping-pong. The mix and fdbk inputs move those two knobs from a modulation signal (an LFO, an Envelope). The screen draws the echoes.',
+  summary: 'Stereo delay that follows a Clock, with feedback and tape.',
   signal: 'audio',
   width: 464,
   inputs: [
@@ -23,24 +23,24 @@ export const delay: ModuleDefinition = {
     { id: 'inR', label: 'R', signal: 'audio' },
     { id: 'mix', label: 'mix', signal: 'cv' },
     { id: 'feedback', label: 'fdbk', signal: 'cv' },
+    { id: 'clock', label: 'clock', signal: 'gate' },
   ],
   outputs: [
     { id: 'outL', label: 'L', signal: 'audio' },
     { id: 'outR', label: 'R', signal: 'audio' },
   ],
   params: [
-    { id: 'sync', label: 'Sync', min: 0, max: 1, default: 1, step: 1, format: 'toggle' },
     ...SIDES.flatMap((side, i): ParamSpec[] => [
       { id: `time${side}`, label: `Time ${side}`, min: 1, max: DELAY_FREE_MAX_MS, default: FREE_TIMES[i]!, scale: 'log', format: 'ms' },
       {
         id: `div${side}`,
         label: `Time ${side}`,
         min: 0,
-        max: DELAY_DIVISIONS.length - 1,
+        max: DELAY_MULTIPLES.length - 1,
         default: START_DIVISION[i]!,
         step: 1,
         format: 'choice',
-        choices: DELAY_DIVISIONS.map((d) => d.label),
+        choices: DELAY_MULTIPLES.map((d) => d.label),
       },
       {
         id: `mode${side}`,

@@ -122,10 +122,9 @@ function noise(color: number): Noise {
   return n;
 }
 
-/** A Dual Delay with feedback, filters, tape and sync on, in stereo or ping-pong. */
+/** A Dual Delay with feedback, filters and tape, in stereo or ping-pong. */
 function dualDelay(routing: number, modulated = false): Delay {
-  const t = new Transport(SR);
-  const d = new Delay(SR, t);
+  const d = new Delay(SR);
   // The mix and feedback inputs (2 and 3) are unpatched, or both carry the bench's test signal.
   const process = d.process.bind(d);
   d.process = (inputs, silent, outputs, n) => process(inputs, [silent[0]!, silent[1]!, !modulated, !modulated], outputs, n);
