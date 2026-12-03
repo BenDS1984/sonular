@@ -424,7 +424,7 @@ describe('Sequencer mod lane and chance', () => {
     values.forEach((v, s) => seq.setParam(`mod${s + 1}`, v));
     const [, , mod] = run(seq, (period * 8) / SR, clock);
     values.forEach((v, s) => {
-      expect(mod![s * period + 10]).toBeCloseTo(v, 6); // at the start of the step
+      expect(mod![s * period + 200]).toBeCloseTo(v, 6); // after the 2 ms glide
       expect(mod![s * period + period - 10]).toBeCloseTo(v, 6); // held after the pulse ended
     });
   });
@@ -455,7 +455,7 @@ describe('Sequencer mod lane and chance', () => {
     expect(played).toBeGreaterThan(0.43);
     expect(played).toBeLessThan(0.57);
     // The mod lane keeps alternating whether or not the step played.
-    for (let n = 0; n < 16; n++) expect(mod![n * period + 10]).toBeCloseTo(n % 2 === 0 ? 0.25 : 0.75, 6);
+    for (let n = 0; n < 16; n++) expect(mod![n * period + 200]).toBeCloseTo(n % 2 === 0 ? 0.25 : 0.75, 6);
   });
 
   it('keeps the chance of a step per pattern', () => {

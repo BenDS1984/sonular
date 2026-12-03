@@ -67,6 +67,13 @@ export class Sequencer implements DspModule {
   /** Current step index, −1 before the first clock edge. */
   private step = -1;
   private clockHigh = false;
+  /** The mod output as it is now: it glides to the step's value in 2 ms, so a step change never clicks a VCA. */
+  private modNow = 1;
+  private readonly modSlew: number;
+
+  constructor(sampleRate = 48000) {
+    this.modSlew = 1 / (0.002 * sampleRate);
+  }
 
   setParam(name: string, value: number): void {
     if (name === 'bank') {
@@ -125,6 +132,8 @@ export class Sequencer implements DspModule {
     let step = this.step;
     let high = this.clockHigh;
     let plays = this.plays;
+    let modNow = this.modNow;
+    const modSlew = this.modSlew;
     // Before the first clock pulse there is no step to wait for: follow the cv straight away.
     if (this.cvConnected && step < 0) this.setShift(this.shiftFor(cv[0]!));
     for (let i = 0; i < frames; i++) {
@@ -145,8 +154,11 @@ export class Sequencer implements DspModule {
       const s = this.base + (step < 0 ? 0 : step);
       pitchOut[i] = this.pitch[s]!;
       gateOut[i] = high && step >= 0 && plays && this.on[s] ? 1 : 0;
-      modOut[i] = this.mod[s]!;
+      const d = this.mod[s]! - modNow;
+      modNow = d > modSlew ? modNow + modSlew : d < -modSlew ? modNow - modSlew : this.mod[s]!;
+      modOut[i] = modNow;
     }
+    this.modNow = modNow;
     this.plays = plays;
     this.step = step;
     this.clockHigh = high;
