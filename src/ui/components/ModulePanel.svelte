@@ -22,6 +22,10 @@
     /** Right-click on the header. */
     onheadercontextmenu?: (e: MouseEvent) => void;
     onremove?: () => void;
+    /** Shown as header and jacks only. */
+    minimized?: boolean;
+    /** When given, the header gets a button that minimizes or restores the module. */
+    onminimize?: () => void;
     /** When given, the title can be renamed by double-clicking it. */
     rename?: { value: string; placeholder: string; tooltip: string; onrename: (name: string) => void };
   }
@@ -37,6 +41,8 @@
     onheaderpointerdown,
     onheadercontextmenu,
     onremove,
+    minimized = false,
+    onminimize,
     rename,
   }: Props = $props();
 
@@ -73,8 +79,9 @@
 <section
   class="module"
   class:selected
+  class:minimized
   style:width={`${width}px`}
-  style:min-height={minHeight ? `${minHeight}px` : undefined}
+  style:min-height={minHeight && !minimized ? `${minHeight}px` : undefined}
   style:--module-accent={`var(--signal-${signal})`}
   style:--module-family={`var(--family-${family.toLowerCase()})`}
 >
@@ -96,9 +103,29 @@
         {title}
       {/if}
     </h3>
+    {#if onminimize}
+      <button
+        class="remove minimize"
+        type="button"
+        title={minimized ? 'Expand module' : 'Minimize module'}
+        aria-label={minimized ? `Expand ${title}` : `Minimize ${title}`}
+        aria-expanded={!minimized}
+        onpointerdown={(e) => e.stopPropagation()}
+        onclick={onminimize}
+      >
+        <svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true">
+          {#if minimized}
+            <path d="M4 6l4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
+          {:else}
+            <path d="M4 8h8" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" />
+          {/if}
+        </svg>
+      </button>
+    {/if}
     {#if onremove}
       <button
         class="remove"
+        class:after-minimize={!!onminimize}
         type="button"
         title="Remove module (Delete)"
         aria-label={`Remove ${title}`}
@@ -186,8 +213,21 @@
   }
   .module:hover .remove,
   .module.selected .remove,
+  .module.minimized .minimize,
   .remove:focus-visible {
     opacity: 1;
+  }
+  /* The minimize button takes the auto margin, the remove button sits right next to it. */
+  .remove.after-minimize {
+    margin-left: 0;
+  }
+  /* Like the remove button, a coloured hover, but yellow instead of red. */
+  .remove.minimize:hover {
+    background: color-mix(in srgb, var(--yellow-500) 22%, transparent);
+    color: var(--yellow-500);
+  }
+  .minimized .body {
+    display: none;
   }
   .remove:hover {
     background: var(--danger-bg);

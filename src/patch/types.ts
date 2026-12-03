@@ -8,6 +8,8 @@ export interface ModuleInstance {
   /** Position of the top-left corner on the canvas, in canvas pixels. */
   x: number;
   y: number;
+  /** Shown as just its header and jacks (saved with the patch). */
+  minimized?: boolean;
   /** Parameter values by parameter id. All numeric, so they map 1:1 onto the engine. */
   params: Record<string, number>;
   /** The user's own name for the module (shown instead of "Oscillator 2"). */

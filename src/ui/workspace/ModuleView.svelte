@@ -160,6 +160,8 @@
       {selected}
       {onheaderpointerdown}
       onheadercontextmenu={oncontextmenu}
+      minimized={!!module.minimized}
+      onminimize={() => (module.minimized = !module.minimized)}
       onremove={canRemove(patch, module.id) ? () => removeModule(module.id) : undefined}
     >
       <def.panel {module} {def} />

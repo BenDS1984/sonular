@@ -40,7 +40,7 @@ export function serializePatch(patch: Patch, now = new Date(), samples: readonly
       name: patch.name,
       tempo: patch.tempo,
       ...(patch.limiter === false ? { limiter: false } : {}),
-      modules: patch.modules.map((m) => ({ id: m.id, type: m.type, x: m.x, y: m.y, params: { ...m.params }, ...(m.name ? { name: m.name } : {}), ...(m.sample ? { sample: m.sample } : {}) })),
+      modules: patch.modules.map((m) => ({ id: m.id, type: m.type, x: m.x, y: m.y, params: { ...m.params }, ...(m.name ? { name: m.name } : {}), ...(m.minimized ? { minimized: true } : {}), ...(m.sample ? { sample: m.sample } : {}) })),
       cables: patch.cables.map((c) => ({ id: c.id, from: { ...c.from }, to: { ...c.to } })),
       ...(patch.groups?.length
         ? { groups: patch.groups.map((g) => ({ id: g.id, name: g.name, moduleIds: [...g.moduleIds], collapsed: g.collapsed })) }
@@ -126,6 +126,7 @@ export function validatePatch(raw: unknown, getDef: DefinitionLookup, fallbackNa
       y: isFiniteNumber(m['y']) ? m['y'] : 0,
       params,
       ...(typeof m['name'] === 'string' && m['name'].trim() ? { name: m['name'].trim().slice(0, 40) } : {}),
+      ...(m['minimized'] === true ? { minimized: true } : {}),
       ...(typeof m['sample'] === 'string' && /^[0-9a-f]{64}$/.test(m['sample']) ? { sample: m['sample'] } : {}),
     });
   }
