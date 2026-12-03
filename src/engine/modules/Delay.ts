@@ -37,12 +37,12 @@ export const DELAY_HP_OPEN_HZ = 25;
 const TIME_GLIDE_SECONDS = 0.06;
 /** The delay time never moves faster than this many samples per sample (±0.5 = at most an octave of bend). */
 const MAX_SLEW = 0.5;
-/** Feedback, filters, tape, mix and crossfeed glide over ~20 ms. */
+/** Feedback, filters, mix and crossfeed glide over ~20 ms. */
 const PARAM_GLIDE_SECONDS = 0.02;
 /** Below this, written samples count as silence (−120 dB). */
 const QUIET = 1e-6;
 
-/** Tape wobble at full "tape": a slow wow of this many seconds and a quick flutter. */
+/** Wobble at full "wobble": a slow wow of this many seconds and a quick flutter. */
 const WOW_SECONDS = 0.002;
 const FLUTTER_SECONDS = 0.00015;
 /** Wow and flutter rates in Hz, per line (the lines drift against each other). */
@@ -69,16 +69,9 @@ function hermite(buf: Float32Array, at: number, mask: number, f: number): number
   return ((c3 * f + c2) * f + c1) * f + y0;
 }
 
-/** A soft clip: ~x for small x, leveling off towards ±1 (a cheap stand-in for tanh). */
-function softClip(x: number): number {
-  if (x > 3) return 1;
-  if (x < -3) return -1;
-  return (x * (27 + x * x)) / (27 + 9 * x * x);
-}
-
 /**
  * Dual Delay: a left and a right delay line with their own musical times, one shared feedback, a
- * high-pass and a low-pass in the loop, tape character and a dry/wet mix. Like Ableton's Echo.
+ * high-pass and a low-pass in the loop, a tape-like wobble and a dry/wet mix. Like Ableton's Echo.
  *
  * Inputs:  0 L, 1 R (unpatched R follows L), 2 mix and 3 feedback modulation (±1 = the whole knob
  * range, added to the knob and limited). Outputs: 0 L, 1 R.
@@ -93,8 +86,8 @@ function softClip(x: number): number {
  * straight, a triplet or dotted. With nothing patched in, "timeL"/"timeR" set it in ms.
  *
  * Parameters: "feedback" 0..0.95 (both lines), "hp" and "lp" in Hz (the filters in the loop; fully
- * open they are bypassed), "tape" 0..1 (soft saturation in the loop plus a slow wobble of the delay
- * times), "mix" 0..1 (equal-power dry/wet), "crossfeed" 0..1 (how much of the feedback crosses to the other line).
+ * open they are bypassed), "wobble" 0..1 (a slow wow and a quick
+ * flutter of the delay times, like a worn tape), "mix" 0..1 (equal-power dry/wet), "crossfeed" 0..1 (how much of the feedback crosses to the other line).
  *
  * Costs nothing while idle: with no input and nothing left in the lines it skips the work.
  */
@@ -127,7 +120,7 @@ export class Delay implements DspModule {
   private feedback = 0.4;
   private hp = DELAY_HP_OPEN_HZ;
   private lp = 20000;
-  private tape = 0.3;
+  private wobble = 0;
   private mix = 0.35;
   private cross = 0;
 
@@ -138,7 +131,7 @@ export class Delay implements DspModule {
   private mixNow = 0.35;
   private klNow = 1;
   private khNow = 0;
-  private tapeNow = 0.3;
+  private wobbleNow = 0;
   private dryNow = Math.cos(0.35 * Math.PI * 0.5);
   private wetNow = Math.sin(0.35 * Math.PI * 0.5);
   private crossNow = 0;
@@ -210,8 +203,8 @@ export class Delay implements DspModule {
       case 'lp':
         this.lp = Math.max(20, value);
         break;
-      case 'tape':
-        this.tape = Math.min(1, Math.max(0, value));
+      case 'wobble':
+        this.wobble = Math.min(1, Math.max(0, value));
         break;
       case 'mix':
         this.mix = Math.min(1, Math.max(0, value));
@@ -318,7 +311,7 @@ export class Delay implements DspModule {
     const pc = this.paramCoef;
     const fbT = this.feedback;
     const crossT = this.cross;
-    const tapeT = this.tape;
+    const wobbleT = this.wobble;
     // The filters' one-pole coefficients, from their cutoffs (bypassed when fully open).
     const klT = this.lp >= DELAY_LP_OPEN_HZ ? 1 : 1 - Math.exp((-2 * Math.PI * this.lp) / this.sampleRate);
     const khT = this.hp <= DELAY_HP_OPEN_HZ ? 0 : 1 - Math.exp((-2 * Math.PI * this.hp) / this.sampleRate);
@@ -353,7 +346,7 @@ export class Delay implements DspModule {
     let mixK = this.mixNow;
     let kl = this.klNow;
     let kh = this.khNow;
-    let tape = this.tapeNow;
+    let wobble = this.wobbleNow;
     let dry = this.dryNow;
     let wet = this.wetNow;
     let png = this.crossNow;
@@ -377,7 +370,6 @@ export class Delay implements DspModule {
       fb = fbT + (fb - fbT) * pc;
       kl = klT + (kl - klT) * pc;
       kh = khT + (kh - khT) * pc;
-      tape = tapeT + (tape - tapeT) * pc;
       dry = dryT + (dry - dryT) * pc;
       wet = wetT + (wet - wetT) * pc;
       png = crossT + (png - crossT) * pc;
@@ -397,21 +389,26 @@ export class Delay implements DspModule {
         lastFb = fbE + MOD_METER_OFFSET;
       }
 
-      // The tape wobble: each line drifts on its own wow and flutter.
-      const nwr0 = wr0 * wowC0 - wi0 * wowS0;
-      wi0 = wr0 * wowS0 + wi0 * wowC0;
-      wr0 = nwr0;
-      const nwr1 = wr1 * wowC1 - wi1 * wowS1;
-      wi1 = wr1 * wowS1 + wi1 * wowC1;
-      wr1 = nwr1;
-      const nfr0 = fr0 * fluC0 - fi0 * fluS0;
-      fi0 = fr0 * fluS0 + fi0 * fluC0;
-      fr0 = nfr0;
-      const nfr1 = fr1 * fluC1 - fi1 * fluS1;
-      fi1 = fr1 * fluS1 + fi1 * fluC1;
-      fr1 = nfr1;
-      let eL = dL + tape * wobL * (wowDepth * wi0 + flutDepth * fi0);
-      let eR = dR + tape * wobR * (wowDepth * wi1 + flutDepth * fi1);
+      // The wobble: each line drifts on its own wow and flutter. Nothing to compute while it is off.
+      wobble = wobbleT + (wobble - wobbleT) * pc;
+      let eL = dL;
+      let eR = dR;
+      if (wobble > 0.0005) {
+        const nwr0 = wr0 * wowC0 - wi0 * wowS0;
+        wi0 = wr0 * wowS0 + wi0 * wowC0;
+        wr0 = nwr0;
+        const nwr1 = wr1 * wowC1 - wi1 * wowS1;
+        wi1 = wr1 * wowS1 + wi1 * wowC1;
+        wr1 = nwr1;
+        const nfr0 = fr0 * fluC0 - fi0 * fluS0;
+        fi0 = fr0 * fluS0 + fi0 * fluC0;
+        fr0 = nfr0;
+        const nfr1 = fr1 * fluC1 - fi1 * fluS1;
+        fi1 = fr1 * fluS1 + fi1 * fluC1;
+        fr1 = nfr1;
+        eL += wobble * wobL * (wowDepth * wi0 + flutDepth * fi0);
+        eR += wobble * wobR * (wowDepth * wi1 + flutDepth * fi1);
+      }
       if (eL < MIN_DELAY) eL = MIN_DELAY;
       if (eR < MIN_DELAY) eR = MIN_DELAY;
 
@@ -440,14 +437,6 @@ export class Delay implements DspModule {
       vL = lpL - hpL;
       vR = lpR - hpR;
 
-      // Tape: a soft clip in the loop, harder at higher settings (small signals stay about the same).
-      if (tape > 0.001) {
-        const drive = 1 + 2.5 * tape;
-        const inv = 1 / drive;
-        vL = softClip(vL * drive) * inv;
-        vR = softClip(vR * drive) * inv;
-      }
-
       bL[w] = vL;
       bR[w] = vR;
       w = (w + 1) & mask;
@@ -470,7 +459,7 @@ export class Delay implements DspModule {
     this.mixNow = mixK;
     this.klNow = kl;
     this.khNow = kh;
-    this.tapeNow = tape;
+    this.wobbleNow = wobble;
     this.dryNow = dry;
     this.wetNow = wet;
     this.crossNow = png;
@@ -528,7 +517,7 @@ export class Delay implements DspModule {
     this.mixNow = this.mix;
     this.klNow = this.lp >= DELAY_LP_OPEN_HZ ? 1 : 1 - Math.exp((-2 * Math.PI * this.lp) / this.sampleRate);
     this.khNow = this.hp <= DELAY_HP_OPEN_HZ ? 0 : 1 - Math.exp((-2 * Math.PI * this.hp) / this.sampleRate);
-    this.tapeNow = this.tape;
+    this.wobbleNow = this.wobble;
     this.dryNow = Math.cos(this.mix * Math.PI * 0.5);
     this.wetNow = Math.sin(this.mix * Math.PI * 0.5);
     this.crossNow = this.cross;

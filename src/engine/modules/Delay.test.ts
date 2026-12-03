@@ -55,12 +55,12 @@ function run(
 const impulse = (ch: 0 | 1, i: number) => (ch === 0 && i === 0 ? 1 : 0);
 const impulseBoth = (_ch: 0 | 1, i: number) => (i === 0 ? 1 : 0);
 
-/** A delay heard alone: everything wet, clean (no filters or tape), no feedback unless given. */
+/** A delay heard alone: everything wet, clean (no filters or wobble), no feedback unless given. */
 function setup(params: Record<string, number>, patchedR = false) {
   const t = new Transport(SR);
   t.setTempo(BPM);
   const d = new Delay(SR);
-  const base: Record<string, number> = { mix: 1, tape: 0, feedback: 0, hp: 20, lp: 20000 };
+  const base: Record<string, number> = { mix: 1, feedback: 0, hp: 20, lp: 20000 };
   const { sync = 1, ...rest } = params; // "sync: 0" = no clock patched, the times are in ms
   for (const [k, v] of Object.entries({ ...base, ...rest })) d.setParam(k, v);
   d.onConnectionsChanged([true, patchedR, false, false, sync === 1]);
@@ -177,18 +177,9 @@ describe('Dual Delay', () => {
     expect(energy({ hp: 1500 }, false)).toBeLessThan(energy({}, false) * 0.1);
   });
 
-  it('tape softly limits loud repeats and leaves quiet ones alone', () => {
-    const loud = setup({ sync: 0, timeL: 10, tape: 1 });
-    const [l] = run(loud.d, loud.t, 0.1, (ch) => (ch === 0 ? 3 : 0));
-    expect(Math.max(...l!.map(Math.abs))).toBeLessThan(1.1);
-    const quiet = setup({ sync: 0, timeL: 10, tape: 1 });
-    const [q] = run(quiet.d, quiet.t, 0.1, (ch) => (ch === 0 ? 0.01 : 0));
-    expect(q![2000]).toBeCloseTo(0.01, 3);
-  });
-
-  it('tape wobbles the delay time: the echo of a steady tone is no longer steady', () => {
-    const wobble = (tape: number) => {
-      const { d, t } = setup({ sync: 0, timeL: 300, tape });
+  it('wobble wobbles the delay time: the echo of a steady tone is no longer steady', () => {
+    const wobble = (amount: number) => {
+      const { d, t } = setup({ sync: 0, timeL: 300, wobble: amount });
       const [l] = run(d, t, 3, (ch, i) => (ch === 0 ? 0.3 * Math.sin((2 * Math.PI * 1000 * i) / SR) : 0));
       let off = 0;
       for (let i = SR * 2; i < SR * 3; i++) {

@@ -14,8 +14,8 @@ export const delay: ModuleDefinition = {
   title: 'Dual Delay',
   category: 'Effects',
   description:
-    'A left and a right delay line, each free in milliseconds, or a multiple of the pulse of a Clock patched into clock (straight, triplet or dotted), so the echoes follow the tempo. One shared feedback with a high-pass and a low-pass in the loop, tape saturation and wobble, and a dry/wet mix. A crossfeed knob sends the feedback across to the other side: from stereo echoes to full ping-pong. The mix and fdbk inputs move those two knobs from a modulation signal (an LFO, an Envelope). The screen draws the echoes.',
-  summary: 'Stereo delay that follows a Clock, with feedback and tape.',
+    'A left and a right delay line, each free in milliseconds, or a multiple of the pulse of a Clock patched into clock (straight, triplet or dotted), so the echoes follow the tempo. One shared feedback with a high-pass and a low-pass in the loop, a wobble (wow and flutter of the delay times, like a worn tape), and a dry/wet mix. A crossfeed knob sends the feedback across to the other side: from stereo echoes to full ping-pong. The mix and fdbk inputs move those two knobs from a modulation signal (an LFO, an Envelope). The screen draws the echoes.',
+  summary: 'Stereo delay that follows a Clock, with feedback and wobble.',
   signal: 'audio',
   width: 300,
   inputs: [
@@ -56,7 +56,7 @@ export const delay: ModuleDefinition = {
     { id: 'feedback', label: 'Feedback', min: 0, max: 0.95, default: 0.4, format: 'percent' },
     { id: 'hp', label: 'HP', min: 20, max: 2000, default: 20, scale: 'log', format: 'hz' },
     { id: 'lp', label: 'LP', min: 500, max: 20000, default: 20000, scale: 'log', format: 'hz' },
-    { id: 'tape', label: 'Tape', min: 0, max: 1, default: 0.3, format: 'percent' },
+    { id: 'wobble', label: 'Wobble', min: 0, max: 1, default: 0, format: 'percent' },
     { id: 'mix', label: 'Mix', min: 0, max: 1, default: 0.35, format: 'percent' },
     { id: 'crossfeed', label: 'Cross', min: 0, max: 1, default: 0, format: 'percent' },
   ],

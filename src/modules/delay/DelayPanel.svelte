@@ -133,7 +133,7 @@
         </button>
       </div>
     {/each}
-    {#each ['feedback', 'crossfeed', 'hp', 'lp', 'tape', 'mix'] as id (id)}
+    {#each ['feedback', 'crossfeed', 'hp', 'lp', 'wobble', 'mix'] as id (id)}
       <div class="cell"><ParamKnob {module} {def} param={id} compact /></div>
     {/each}
   </div>
@@ -198,7 +198,7 @@
     color: var(--text-muted);
     font-size: var(--text-xs);
   }
-  /* Four knobs a row: the two times (with their note buttons) and feedback, crossfeed; then HP, LP, tape and mix. */
+  /* Four columns: the two times (with their note buttons), feedback and crossfeed; then HP, LP, wobble and mix. */
   .knobs {
     display: grid;
     grid-template-columns: repeat(4, 1fr);
@@ -215,7 +215,7 @@
   }
   /* Each side keeps the colour of its echoes. */
   .side {
-    min-width: 58px;
+    width: 52px;
     padding-bottom: 2px;
     border-bottom: 2px solid var(--side-color);
     border-radius: 2px;
