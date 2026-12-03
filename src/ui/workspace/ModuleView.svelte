@@ -161,7 +161,11 @@
       {onheaderpointerdown}
       onheadercontextmenu={oncontextmenu}
       minimized={!!module.minimized}
-      onminimize={() => (module.minimized = !module.minimized)}
+      onminimize={() => {
+        module.minimized = !module.minimized;
+        // Minimizing or expanding a module also selects it, and brings it to the front.
+        selectModule(module.id);
+      }}
       onremove={canRemove(patch, module.id) ? () => removeModule(module.id) : undefined}
     >
       <def.panel {module} {def} />

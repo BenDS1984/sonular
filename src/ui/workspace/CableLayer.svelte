@@ -10,9 +10,9 @@
   transparent; the cable pointed at or selected is always fully shown (prefs).
 -->
 <script lang="ts">
-  import { canvasState, patch } from '../../patch/patch.svelte';
+  import { canvasState, moduleLayer, patch } from '../../patch/patch.svelte';
   import { cablePath } from '../../patch/geometry';
-  import { cableEnds } from '../../patch/groups';
+  import { cableEnds, groupOf } from '../../patch/groups';
   import { getDefinition } from '../../modules/registry';
   import type { Cable } from '../../patch/types';
   import type { SignalType } from '../signals';
@@ -34,14 +34,53 @@
     return def?.outputs.find((p) => p.id === c.from.port)?.signal ?? 'audio';
   }
 
+  // The cables of the selected module are drawn last, so they lie on top of all the other cables.
+  const frontIds = $derived.by(() => {
+    const sel = canvasState.selection;
+    return sel?.kind === 'module' ? [sel.id] : sel?.kind === 'modules' ? sel.ids : [];
+  });
+  const inFront = (c: Cable) => frontIds.includes(c.from.module) || frontIds.includes(c.to.module);
+
   const drawn = $derived(
-    patch.cables.flatMap((c) => {
+    [...patch.cables.filter((c) => !inFront(c)), ...patch.cables.filter(inFront)].flatMap((c) => {
       // In a collapsed group the modules are hidden: cables inside it are not drawn and cables
       // that come in or go out attach to the group's bar.
       const ends = cableEnds(patch, canvasState.moduleSizes, c, portPosition);
-      return ends ? [{ cable: c, d: cablePath(ends.a, ends.b), signal: signalOf(c) }] : [];
+      return ends ? [{ cable: c, d: cablePath(ends.a, ends.b), signal: signalOf(c), covers: coversOf(c) }] : [];
     }),
   );
+
+  type Rect = { x: number; y: number; w: number; h: number };
+  const rectOf = (m: { id: string; type: string; x: number; y: number }): Rect => {
+    const s = canvasState.moduleSizes[m.id] ?? { w: getDefinition(m.type)?.width ?? 200, h: 240 };
+    return { x: m.x, y: m.y, w: s.w, h: s.h };
+  };
+  const overlaps = (a: Rect, b: Rect) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
+
+  /**
+   * The cable belongs to the modules at its ends. A module that lies in front of one of them and covers it
+   * (e.g. the selected module, which is raised) hides the cable where it passes over it: the cable runs on
+   * underneath, and shows again where it leaves the module's edge.
+   */
+  function coversOf(c: Cable): Rect[] {
+    const ends = [c.from.module, c.to.module];
+    const out: Rect[] = [];
+    for (const n of patch.modules) {
+      if (ends.includes(n.id)) continue;
+      const g = groupOf(patch, n.id);
+      if (g?.collapsed) continue;
+      const layer = moduleLayer(n.id);
+      const rn = rectOf(n);
+      for (const id of ends) {
+        const m = patch.modules.find((x) => x.id === id);
+        if (m && layer > moduleLayer(id) && overlaps(rn, rectOf(m))) {
+          out.push(rn);
+          break;
+        }
+      }
+    }
+    return out;
+  }
 
   const dragPath = $derived.by(() => {
     const drag = interaction.cable;
@@ -81,7 +120,15 @@
 </svg>
 
 <svg class="cables" aria-hidden="true">
-  {#each prefs.cablesVisible ? drawn : [] as { cable, d, signal } (cable.id)}
+  {#each prefs.cablesVisible ? drawn : [] as { cable, d, signal, covers } (cable.id)}
+    {#if covers.length}
+      <mask id={`cable-mask-${cable.id}`} maskUnits="userSpaceOnUse" x="-100000" y="-100000" width="200000" height="200000">
+        <rect x="-100000" y="-100000" width="200000" height="200000" fill="white" />
+        {#each covers as r, i (i)}
+          <rect x={r.x} y={r.y} width={r.w} height={r.h} fill="black" />
+        {/each}
+      </mask>
+    {/if}
     {@const selected = canvasState.selection?.kind === 'cable' && canvasState.selection.id === cable.id}
     {@const full = selected || hovered === cable.id}
     <g
@@ -90,6 +137,7 @@
       class:selected
       style:--cable-color={`var(--signal-${signal})`}
       opacity={full ? 1 : prefs.cableOpacity}
+      mask={covers.length ? `url(#cable-mask-${cable.id})` : undefined}
     >
       <path class="shadow" {d} />
       <path class="line" {d} />
