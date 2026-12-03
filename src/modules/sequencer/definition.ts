@@ -1,6 +1,7 @@
 import type { ModuleDefinition, ParamSpec } from '../types';
 import { SEQUENCER_BANKS, SEQUENCER_STEPS, lenParam, stepParam } from './banks';
 import SequencerPanel from './SequencerPanel.svelte';
+import SequencerRange from './SequencerRange.svelte';
 
 const STEPS = Array.from({ length: SEQUENCER_STEPS }, (_, i) => i + 1);
 const BANKS = Array.from({ length: SEQUENCER_BANKS }, (_, i) => i);
@@ -76,9 +77,12 @@ export const sequencer: ModuleDefinition = {
     ]),
     // How many patterns the pattern input spans, counted from the chosen one.
     { id: 'range', label: 'Pattern mod range', min: 1, max: SEQUENCER_BANKS, default: SEQUENCER_BANKS, step: 1 },
+    // Start/stop: stopped, the sequencer ignores the clock and rewinds.
+    { id: 'run', label: 'Run', min: 0, max: 1, default: 1, step: 1, format: 'toggle' },
     // The pattern that plays (and is shown on the panel).
     { id: 'bank', label: 'Pattern', min: 0, max: SEQUENCER_BANKS - 1, default: 0, step: 1 },
   ],
   panel: SequencerPanel,
+  portsAside: SequencerRange,
   engine: 'native:sequencer',
 };

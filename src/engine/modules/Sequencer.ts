@@ -25,6 +25,8 @@ const LOW = 0.4;
  * Input 1: pattern (optional). With a cable patched in, 0..1 is spread over "range" patterns (1..8, default 8) and
  * added to the pattern chosen with the knob (wrapping from H to A). It is read on each clock pulse, so the
  * new pattern starts with the next step.
+ * "run" (0/1, default 1) is the start/stop switch: stopped, clock pulses are ignored, the gate stays low and the
+ * sequence rewinds, so the next start plays step 1.
  * Meters: "step", the current step, 1..8 (0 before the first clock edge); "pattern", the pattern that
  * plays, 0..7.
  */
@@ -67,6 +69,8 @@ export class Sequencer implements DspModule {
   /** Current step index, −1 before the first clock edge. */
   private step = -1;
   private clockHigh = false;
+  /** Parameter "run": while off, clock pulses are ignored and the gate stays low. */
+  private running = true;
   /** The mod output as it is now: it glides to the step's value in 2 ms, so a step change never clicks a VCA. */
   private modNow = 1;
   private readonly modSlew: number;
@@ -80,6 +84,13 @@ export class Sequencer implements DspModule {
       const b = Math.round(value);
       this.bankIndex = b >= 0 && b < SEQUENCER_BANKS ? b : 0;
       this.applyBank();
+      return;
+    }
+    if (name === 'run') {
+      const r = value >= 0.5;
+      // Stopping rewinds: the next start plays step 1 on the first clock pulse.
+      if (!r) this.step = -1;
+      this.running = r;
       return;
     }
     if (name === 'range') {
@@ -132,6 +143,7 @@ export class Sequencer implements DspModule {
     let step = this.step;
     let high = this.clockHigh;
     let plays = this.plays;
+    const running = this.running;
     let modNow = this.modNow;
     const modSlew = this.modSlew;
     // Before the first clock pulse there is no step to wait for: follow the cv straight away.
@@ -141,11 +153,13 @@ export class Sequencer implements DspModule {
       if (!high && c > HIGH) {
         high = true;
         // The pattern is chosen on the pulse, so it changes with the next step and never mid-step.
-        if (this.cvConnected) this.setShift(this.shiftFor(cv[i]!));
-        step = (step + 1) % this.curLen;
-        // Chance: 100 % always plays and 0 % never does, without drawing a number.
-        const c = this.chance[this.base + step]!;
-        plays = c >= 1 || (c > 0 && this.random() < c);
+        if (running) {
+          if (this.cvConnected) this.setShift(this.shiftFor(cv[i]!));
+          step = (step + 1) % this.curLen;
+          // Chance: 100 % always plays and 0 % never does, without drawing a number.
+          const c = this.chance[this.base + step]!;
+          plays = c >= 1 || (c > 0 && this.random() < c);
+        }
       } else if (high && c < LOW) {
         high = false;
       }
@@ -153,7 +167,7 @@ export class Sequencer implements DspModule {
       if (step >= this.curLen) step = 0;
       const s = this.base + (step < 0 ? 0 : step);
       pitchOut[i] = this.pitch[s]!;
-      gateOut[i] = high && step >= 0 && plays && this.on[s] ? 1 : 0;
+      gateOut[i] = running && high && step >= 0 && plays && this.on[s] ? 1 : 0;
       const d = this.mod[s]! - modNow;
       modNow = d > modSlew ? modNow + modSlew : d < -modSlew ? modNow - modSlew : this.mod[s]!;
       modOut[i] = modNow;

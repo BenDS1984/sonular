@@ -183,6 +183,9 @@
             </div>
           {/each}
         </div>
+        {#if def.portsAside}
+          <div class="aside"><def.portsAside {module} {def} /></div>
+        {/if}
         <div class="outs" class:aligned={!!def.outputsWidth} class:beside={!!def.inputsPerRow} style:width={def.outputsWidth ? `${def.outputsWidth}px` : undefined}>
         <div class="group" class:plate={def.outputs.length > 0}>
           {#each def.outputs as p (p.id)}
@@ -234,6 +237,11 @@
   }
   .inputs.grid .group {
     display: contents;
+  }
+  .aside {
+    flex: 1;
+    min-width: 0;
+    align-self: center;
   }
   .outs.beside {
     align-self: center;

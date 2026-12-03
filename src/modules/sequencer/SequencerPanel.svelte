@@ -33,11 +33,7 @@
   const playing = $derived(engineState.playing && patterned ? Math.round(meterValue(module.id, 'pattern')) : -1);
   const current = $derived(Math.round(meterValue(module.id, 'step')));
 
-  // How many patterns the pattern input spans (1..8), counted from the chosen one.
-  const range = $derived(Math.min(SEQUENCER_BANKS, Math.max(1, Math.round(module.params['range'] ?? SEQUENCER_BANKS))));
-  function setRange(n: number) {
-    module.params['range'] = Math.min(SEQUENCER_BANKS, Math.max(1, n));
-  }
+  const running = $derived((module.params['run'] ?? 1) >= 0.5);
 
   function setLen(n: number) {
     module.params[lenParam(bank)] = Math.min(SEQUENCER_STEPS, Math.max(1, n));
@@ -85,15 +81,18 @@
 </div>
 
 <div class="length">
+  <Toggle
+    pressed={!running}
+    label={running ? 'Stop' : 'Start'}
+    title={running ? 'Stop the sequencer; the next start begins at step 1' : 'Start the sequencer'}
+    tone="start"
+    onchange={(p) => (module.params['run'] = p ? 0 : 1)}
+  />
+  <span class="spacer"></span>
   <span class="caption">Length</span>
   <button type="button" class="btn small" disabled={len <= 1} title="Shorter pattern" aria-label="Shorter pattern" onclick={() => setLen(len - 1)}>−</button>
   <span class="len-value" aria-live="polite">{len}</span>
   <button type="button" class="btn small" disabled={len >= SEQUENCER_STEPS} title="Longer pattern" aria-label="Longer pattern" onclick={() => setLen(len + 1)}>+</button>
-  <span class="spacer"></span>
-  <span class="caption auto" class:dim={!patterned} title="How many patterns the pattern input spans, counted from the chosen one">Pattern mod range</span>
-  <button type="button" class="btn small" disabled={range <= 1} title="Pattern mod range: fewer patterns" aria-label="Pattern mod range: fewer patterns" onclick={() => setRange(range - 1)}>−</button>
-  <span class="len-value" class:dim={!patterned} aria-live="polite">{range}</span>
-  <button type="button" class="btn small" disabled={range >= SEQUENCER_BANKS} title="Pattern mod range: more patterns" aria-label="Pattern mod range: more patterns" onclick={() => setRange(range + 1)}>+</button>
 </div>
 
 <div class="tabs">
@@ -203,10 +202,14 @@
     gap: 4px;
     margin-bottom: 4px;
   }
+  .length :global(.toggle) {
+    width: 64px;
+  }
+  /* The − value + group spans exactly Copy and Paste above: from Copy's left edge to Paste's right edge. */
   .btn.small {
     flex: none;
     min-width: 0;
-    width: 30px;
+    width: 33px;
     padding: 0;
   }
   .len-value {
@@ -216,24 +219,30 @@
     font-size: var(--text-sm);
     font-weight: var(--weight-bold);
   }
-  /* A caption that is wider than the standard label column. */
-  .caption.auto {
-    width: auto;
-    white-space: nowrap;
-    margin-right: 4px;
-  }
   .spacer {
     flex: 1;
-  }
-  .dim {
-    opacity: 0.45;
   }
   /* Steps after the pattern's end never play. */
   .step.beyond {
     opacity: 0.35;
   }
+  /* The tabs are as tall as the buttons above and use the same 4px gap, with no inset frame, so their edges line up. */
   .tabs {
     margin-bottom: var(--space-2);
+  }
+  .tabs :global(.segmented) {
+    gap: 4px;
+    padding: 0;
+    background: none;
+  }
+  .tabs :global(.segmented button) {
+    height: 22px;
+    border-color: var(--border-strong);
+    background: var(--surface-control);
+  }
+  .tabs :global(.segmented button.selected) {
+    background: var(--seg-accent-bg);
+    border-color: var(--seg-accent);
   }
   .steps {
     display: flex;

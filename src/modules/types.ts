@@ -89,6 +89,8 @@ export interface ModuleDefinition {
    * inputs and the outputs line up with the columns of the panel above them (the Mixer's strips).
    */
   outputsWidth?: number;
+  /** Optional: a small component shown in the footer between the inputs and the outputs, beside the jacks. */
+  portsAside?: Component<ModulePanelProps>;
   /** Optional: put the inputs in a grid of this many per row (the outputs then sit beside it, centred). */
   inputsPerRow?: number;
   outputs: PortSpec[];

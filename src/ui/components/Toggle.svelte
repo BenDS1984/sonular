@@ -4,7 +4,7 @@
     pressed: boolean;
     label: string;
     title?: string;
-    tone?: 'danger' | 'accent' | 'gate' | 'solo';
+    tone?: 'danger' | 'accent' | 'gate' | 'solo' | 'start';
     onchange?: (pressed: boolean) => void;
   }
 
@@ -63,6 +63,12 @@
     background: color-mix(in srgb, var(--yellow-500) 22%, var(--surface-control));
     border-color: var(--yellow-500);
     color: var(--yellow-500);
+  }
+  /* Start: green. */
+  .start.pressed {
+    background: color-mix(in srgb, var(--green-500) 22%, var(--surface-control));
+    border-color: var(--green-500);
+    color: var(--green-500);
   }
   .accent.pressed {
     background: var(--signal-audio-bg);
