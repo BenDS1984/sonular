@@ -20,9 +20,8 @@ const LEVEL_GLIDE_SECONDS = 0.02;
 /**
  * Sampler: plays one sample, started by a gate.
  *
- * Inputs 1..3: modulation of tune (±1 = ±24 semitones), level (added to the knob, then limited to
- *           0..1; with "levelmode" Velocity on, the knob is multiplied by the signal limited to 0..1 as it is
- *           when the note starts and held until the sample ends, so the knob is the most it can reach: a velocity) and decay (±1 = the whole Decay knob range, on its log scale; does nothing while Decay is off).
+ * Inputs 1..3: modulation of tune (±1 = ±24 semitones), level (multiplies the knob: the signal, limited to
+ *           0..1 as it is when the note starts and held until the sample ends, so the knob is the most it can reach: a velocity) and decay (±1 = the whole Decay knob range, on its log scale; does nothing while Decay is off).
  *           An unpatched modulation input leaves its knob alone.
  * Input 0:  gate. Every rising edge starts the sample from "start"; a new gate while it plays
  *           restarts it (the old playback fades out in 3 ms). The sample always plays to its end,
@@ -61,9 +60,7 @@ export class Sampler implements DspModule {
   private tune = 0;
   private start = 0;
   private level = 0.7;
-  /** Velocity mode (true): the level input is read once per note and multiplies the Level knob. False: it is added to the knob all the time (the original behaviour). */
-  private levelMultiply = false;
-  /** The level signal as it was when the current note started (0..1), used in velocity mode. */
+  /** The level signal as it was when the current note started (0..1): the velocity. */
   private velocity = 1;
   private levelNow = 0.7;
   /** The level the fading (old) voice plays at. */
@@ -112,9 +109,6 @@ export class Sampler implements DspModule {
         break;
       case 'level':
         this.level = Math.min(1, Math.max(0, value));
-        break;
-      case 'levelmode':
-        this.levelMultiply = value >= 0.5;
         break;
       case 'attack':
         this.attack = value <= ATTACK_INSTANT_SECONDS ? 0 : value;
@@ -171,7 +165,6 @@ export class Sampler implements DspModule {
     const last = length - 1;
     const lc = this.levelCoef;
     const levelKnob = this.level;
-    const multiply = this.levelMultiply;
     const tuneKnob = this.tune;
     const fadeStep = this.fadeStep;
     const speedNew = this.speedNow(data);
@@ -226,11 +219,7 @@ export class Sampler implements DspModule {
       } else if (high && g < LOW) {
         high = false;
       }
-      const levelT = !levelMod
-        ? levelKnob
-        : multiply
-          ? levelKnob * vel
-          : Math.max(0, Math.min(1, levelKnob + levelIn[i]!));
+      const levelT = levelKnob * vel;
       // A new note starts at its own level straight away (a velocity must not glide in from the previous
       // note); the glide only smooths changes while a note plays.
       level = snap ? levelT : levelT + (level - levelT) * lc;
@@ -299,7 +288,7 @@ export class Sampler implements DspModule {
     this.modTune = tuneMod ? tuneKnob + 24 * clip1(tuneIn[end]!) + MOD_METER_OFFSET : 0;
     this.modLevel = !levelMod
       ? 0
-      : (multiply ? levelKnob * vel : Math.max(0, Math.min(1, levelKnob + levelIn[end]!))) + MOD_METER_OFFSET;
+      : levelKnob * vel + MOD_METER_OFFSET;
     this.modDecay = decayMod && this.decay !== Infinity ? this.decay * this.decayFactor(decayIn[end]!) + MOD_METER_OFFSET : 0;
   }
 

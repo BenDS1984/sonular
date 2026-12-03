@@ -5,7 +5,6 @@
   import { showToast } from '../../ui/toast.svelte';
   import ParamKnob from '../ParamKnob.svelte';
   import ParamSlider from '../ParamSlider.svelte';
-  import Toggle from '../../ui/components/Toggle.svelte';
   import type { ModulePanelProps } from '../types';
 
   let { module, def }: ModulePanelProps = $props();
@@ -129,12 +128,6 @@
     </div>
     <div class="level">
       <ParamSlider {module} {def} param="level" height={85} />
-      <Toggle
-        pressed={(module.params['levelmode'] ?? 0) >= 0.5}
-        label="Vel"
-        title="Velocity: the level input is read when a note starts and multiplies the Level knob until the sample ends"
-        onchange={(p) => (module.params['levelmode'] = p ? 1 : 0)}
-      />
     </div>
   </div>
 </div>
