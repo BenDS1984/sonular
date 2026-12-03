@@ -11,7 +11,8 @@ const LOW = 0.4;
  *
  * Input 0: clock. Every rising edge moves to the next step (the first edge plays step 1).
  * Output 0: pitch, 1 per octave, 0 = C4 (the step's semitones / 12). Changes exactly on the
- *           clock edge and holds between edges, so a release tail keeps its note.
+ *           clock edge and holds between edges, so a release tail keeps its note. Steps that are off or
+ *           skipped by chance don't change it either: the pitch stays at the last note that played.
  * Output 1: gate. Follows the clock pulse (up to 2 ms late, until the mod output has reached the step's value) while the current step is on and its chance came up;
  *           stays low on steps that are off or were skipped by chance.
  * Output 2: mod. The step's mod value (0..1, "mod1".. / "b2mod1"..), held between clock edges. It
@@ -43,6 +44,8 @@ export class Sequencer implements DspModule {
   readonly meterNames = ['step', 'pattern'] as const;
 
   /** All patterns after each other: pattern b, step s at b * 8 + s. */
+  /** The pitch of the last step that played (null before any), kept through silent steps. */
+  private heldPitch: number | null = null;
   private readonly pitch = new Float32Array(SEQUENCER_BANKS * SEQUENCER_STEPS);
   private readonly on = new Uint8Array(SEQUENCER_BANKS * SEQUENCER_STEPS);
   private readonly mod = new Float32Array(SEQUENCER_BANKS * SEQUENCER_STEPS).fill(1);
@@ -148,6 +151,7 @@ export class Sequencer implements DspModule {
     const running = this.running;
     let modNow = this.modNow;
     let modReady = this.modReady;
+    let held = this.heldPitch;
     const modSlew = this.modSlew;
     // Before the first clock pulse there is no step to wait for: follow the cv straight away.
     if (this.cvConnected && step < 0) this.setShift(this.shiftFor(cv[0]!));
@@ -170,7 +174,10 @@ export class Sequencer implements DspModule {
       // A pattern shortened while playing may leave the step beyond its end: wrap it at once.
       if (step >= this.curLen) step = 0;
       const s = this.base + (step < 0 ? 0 : step);
-      pitchOut[i] = this.pitch[s]!;
+      // Steps that stay silent (off, or skipped by chance) keep the previous pitch, so a release tail doesn't glide to them.
+      if (running && step >= 0 && plays && this.on[s]) held = this.pitch[s]!;
+      else if (held === null) held = this.pitch[s]!;
+      pitchOut[i] = held;
       const d = this.mod[s]! - modNow;
       modNow = d > modSlew ? modNow + modSlew : d < -modSlew ? modNow - modSlew : this.mod[s]!;
       // The gate waits (at most 2 ms) until the mod output has reached the step's value, so whatever reads the mod
@@ -182,6 +189,7 @@ export class Sequencer implements DspModule {
     }
     this.modNow = modNow;
     this.modReady = modReady;
+    this.heldPitch = held;
     this.plays = plays;
     this.step = step;
     this.clockHigh = high;

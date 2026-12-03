@@ -154,7 +154,7 @@ describe('Sequencer', () => {
     const cvAt = (i: number) => (i < period * 2 ? 0.3 : 0);
     const [pitch] = run(seq, (period * 4) / SR, (c, i) => (c === 0 ? pulses(period)(i) : cvAt(i)));
     expect(pitch![10]).toBeCloseTo(1, 6); // pulse 1: pattern C step 1
-    expect(pitch![period + 10]).toBeCloseTo(0, 6); // pulse 2: pattern C step 2 (still C, silent note 0)
+    expect(pitch![period + 10]).toBeCloseTo(1, 6); // pulse 2: pattern C step 2 is off, so the pitch stays on the last note
     expect(pitch![period * 2 + 10]).toBeCloseTo(NOTES[2]! / 12, 6); // pulse 3: back to A, its step 3
   });
 
@@ -217,12 +217,12 @@ describe('Sequencer', () => {
     expect(risingEdges(gate!)).toHaveLength(10);
   });
 
-  it('keeps the gate low on steps that are off, and the pitch moving', () => {
+  it('keeps the gate low on steps that are off, and the pitch on the last note', () => {
     const period = 4800;
     const [pitch, gate] = run(sequencer([2, 5]), (period * 8) / SR, (_c, i) => pulses(period)(i));
     const gates = Array.from({ length: 8 }, (_, k) => gate![k * period + 10]);
     expect(gates).toEqual([1, 0, 1, 1, 0, 1, 1, 1]);
-    expect(pitch![period + 10]).toBeCloseTo(2 / 12, 6);
+    expect(pitch![period + 10]).toBeCloseTo(0, 6); // step 2 is off: still step 1's note
   });
 
   it('starts again at step 1 after a reset', () => {
