@@ -429,6 +429,33 @@ describe('Sequencer mod lane and chance', () => {
     });
   });
 
+  it('has reached the mod value of its step when the gate rises, so a velocity read on the gate edge is right', () => {
+    const seq = allOn();
+    const values = [0.2, 1, 0.4, 0.9, 0.1, 0.6, 0.3, 0.8];
+    values.forEach((v, s) => seq.setParam(`mod${s + 1}`, v));
+    const [, gate, mod] = run(seq, (period * 16) / SR, clock);
+    const edges = risingEdges(gate!);
+    expect(edges.length).toBe(16);
+    edges.forEach((e, n) => expect(mod![e]).toBeCloseTo(values[n % 8]!, 6));
+    // Late by 2 ms at most.
+    edges.forEach((e, n) => expect(e - n * period).toBeLessThanOrEqual(100));
+  });
+
+  it('keeps the gate up when a mod value is changed while its step plays', () => {
+    const seq = allOn();
+    seq.setParam('mod1', 0.5);
+    const first = run(seq, 0.02, clock); // step 1 starts and its gate rises
+    expect(first[1]![first[1]!.length - 1]).toBe(1);
+    // Drag the slider while the gate is up: the gate must not drop.
+    let dropped = false;
+    for (let v = 0.5; v <= 0.9; v += 0.05) {
+      seq.setParam('mod1', v);
+      const [, gate] = run(seq, 0.0005, () => 1);
+      if (gate!.includes(0)) dropped = true;
+    }
+    expect(dropped).toBe(false);
+  });
+
   it('leaves the mod value at 100 % until it is set', () => {
     const [, , mod] = run(allOn(), 0.2, clock);
     expect(Math.min(...mod!)).toBe(1);

@@ -12,7 +12,7 @@ const LOW = 0.4;
  * Input 0: clock. Every rising edge moves to the next step (the first edge plays step 1).
  * Output 0: pitch, 1 per octave, 0 = C4 (the step's semitones / 12). Changes exactly on the
  *           clock edge and holds between edges, so a release tail keeps its note.
- * Output 1: gate. Follows the clock pulse while the current step is on and its chance came up;
+ * Output 1: gate. Follows the clock pulse (up to 2 ms late, until the mod output has reached the step's value) while the current step is on and its chance came up;
  *           stays low on steps that are off or were skipped by chance.
  * Output 2: mod. The step's mod value (0..1, "mod1".. / "b2mod1"..), held between clock edges. It
  *           keeps following the steps even when chance skips one, so only the note drops out.
@@ -69,6 +69,8 @@ export class Sequencer implements DspModule {
   /** Current step index, −1 before the first clock edge. */
   private step = -1;
   private clockHigh = false;
+  /** Whether the mod output has reached the value of the step that just started (the gate waits for it, once per step). */
+  private modReady = true;
   /** Parameter "run": while off, clock pulses are ignored and the gate stays low. */
   private running = true;
   /** The mod output as it is now: it glides to the step's value in 2 ms, so a step change never clicks a VCA. */
@@ -145,6 +147,7 @@ export class Sequencer implements DspModule {
     let plays = this.plays;
     const running = this.running;
     let modNow = this.modNow;
+    let modReady = this.modReady;
     const modSlew = this.modSlew;
     // Before the first clock pulse there is no step to wait for: follow the cv straight away.
     if (this.cvConnected && step < 0) this.setShift(this.shiftFor(cv[0]!));
@@ -156,6 +159,7 @@ export class Sequencer implements DspModule {
         if (running) {
           if (this.cvConnected) this.setShift(this.shiftFor(cv[i]!));
           step = (step + 1) % this.curLen;
+          modReady = false;
           // Chance: 100 % always plays and 0 % never does, without drawing a number.
           const c = this.chance[this.base + step]!;
           plays = c >= 1 || (c > 0 && this.random() < c);
@@ -167,12 +171,17 @@ export class Sequencer implements DspModule {
       if (step >= this.curLen) step = 0;
       const s = this.base + (step < 0 ? 0 : step);
       pitchOut[i] = this.pitch[s]!;
-      gateOut[i] = running && high && step >= 0 && plays && this.on[s] ? 1 : 0;
       const d = this.mod[s]! - modNow;
       modNow = d > modSlew ? modNow + modSlew : d < -modSlew ? modNow - modSlew : this.mod[s]!;
+      // The gate waits (at most 2 ms) until the mod output has reached the step's value, so whatever reads the mod
+      // at the gate's rising edge (the Sampler's velocity) gets this step's value, not the previous one.
+      // Only once per step: changing a mod value while it plays must not make the gate drop out.
+      if (!modReady && modNow === this.mod[s]) modReady = true;
+      gateOut[i] = running && high && step >= 0 && plays && this.on[s] && modReady ? 1 : 0;
       modOut[i] = modNow;
     }
     this.modNow = modNow;
+    this.modReady = modReady;
     this.plays = plays;
     this.step = step;
     this.clockHigh = high;
