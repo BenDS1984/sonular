@@ -46,7 +46,15 @@
       // In a collapsed group the modules are hidden: cables inside it are not drawn and cables
       // that come in or go out attach to the group's bar.
       const ends = cableEnds(patch, canvasState.moduleSizes, c, portPosition);
-      return ends ? [{ cable: c, d: cablePath(ends.a, ends.b), signal: signalOf(c), covers: coversOf(c) }] : [];
+      if (!ends) return [];
+      // The box the cable stays inside (its curve sags below the ends by at most 140): the mask only needs to cover that.
+      const box: Rect = {
+        x: Math.min(ends.a.x, ends.b.x) - 8,
+        y: Math.min(ends.a.y, ends.b.y) - 8,
+        w: Math.abs(ends.b.x - ends.a.x) + 16,
+        h: Math.abs(ends.b.y - ends.a.y) + 140 + 16,
+      };
+      return [{ cable: c, d: cablePath(ends.a, ends.b), signal: signalOf(c), covers: coversOf(c, box), box }];
     }),
   );
 
@@ -62,7 +70,7 @@
    * (e.g. the selected module, which is raised) hides the cable where it passes over it: the cable runs on
    * underneath, and shows again where it leaves the module's edge.
    */
-  function coversOf(c: Cable): Rect[] {
+  function coversOf(c: Cable, box: Rect): Rect[] {
     const ends = [c.from.module, c.to.module];
     const out: Rect[] = [];
     for (const n of patch.modules) {
@@ -71,6 +79,7 @@
       if (g?.collapsed) continue;
       const layer = moduleLayer(n.id);
       const rn = rectOf(n);
+      if (!overlaps(rn, box)) continue; // not over this cable at all
       for (const id of ends) {
         const m = patch.modules.find((x) => x.id === id);
         if (m && layer > moduleLayer(id) && overlaps(rn, rectOf(m))) {
@@ -120,10 +129,10 @@
 </svg>
 
 <svg class="cables" aria-hidden="true">
-  {#each prefs.cablesVisible ? drawn : [] as { cable, d, signal, covers } (cable.id)}
+  {#each prefs.cablesVisible ? drawn : [] as { cable, d, signal, covers, box } (cable.id)}
     {#if covers.length}
-      <mask id={`cable-mask-${cable.id}`} maskUnits="userSpaceOnUse" x="-100000" y="-100000" width="200000" height="200000">
-        <rect x="-100000" y="-100000" width="200000" height="200000" fill="white" />
+      <mask id={`cable-mask-${cable.id}`} maskUnits="userSpaceOnUse" x={box.x} y={box.y} width={box.w} height={box.h}>
+        <rect x={box.x} y={box.y} width={box.w} height={box.h} fill="white" />
         {#each covers as r, i (i)}
           <rect x={r.x} y={r.y} width={r.w} height={r.h} fill="black" />
         {/each}
