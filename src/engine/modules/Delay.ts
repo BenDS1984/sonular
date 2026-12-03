@@ -24,9 +24,6 @@ export const DELAY_MODES: readonly { label: string; factor: number }[] = [
   { label: 'Triplet', factor: 2 / 3 },
   { label: 'Dotted', factor: 3 / 2 },
 ];
-/** The routing choices, indexed by "routing". */
-export const DELAY_ROUTING = ['Stereo', 'Ping-pong'] as const;
-
 /** Free delay times run from 1 ms to this many ms. */
 export const DELAY_FREE_MAX_MS = 5000;
 /** The longest delay the lines hold, in seconds (longer times are cut off at what fits). */
@@ -40,7 +37,7 @@ export const DELAY_HP_OPEN_HZ = 25;
 const TIME_GLIDE_SECONDS = 0.06;
 /** The delay time never moves faster than this many samples per sample (±0.5 = at most an octave of bend). */
 const MAX_SLEW = 0.5;
-/** Feedback, filters, tape, mix and routing glide over ~20 ms. */
+/** Feedback, filters, tape, mix and crossfeed glide over ~20 ms. */
 const PARAM_GLIDE_SECONDS = 0.02;
 /** Below this, written samples count as silence (−120 dB). */
 const QUIET = 1e-6;
@@ -86,8 +83,9 @@ function softClip(x: number): number {
  * Inputs:  0 L, 1 R (unpatched R follows L), 2 mix and 3 feedback modulation (±1 = the whole knob
  * range, added to the knob and limited). Outputs: 0 L, 1 R.
  *
- * Stereo: each line delays its own side. Ping-pong: the input is summed to mono into the left line;
- * the left line feeds the right and the right feeds the left again, so the echoes bounce.
+ * Crossfeed ("crossfeed", 0..1): 0 = each line delays its own side and feeds back into itself. At 1 the input is
+ * summed to mono into the left line and each line feeds the other, so the echoes bounce (ping-pong). In between,
+ * that share of the feedback (and of the input) crosses over.
  *
  * Input 4: clock (optional). With a Clock patched in, each line lasts a multiple of the clock's pulse length
  * (measured between its last two pulses, so a tempo change is followed from the next pulse, and when the
@@ -96,7 +94,7 @@ function softClip(x: number): number {
  *
  * Parameters: "feedback" 0..0.95 (both lines), "hp" and "lp" in Hz (the filters in the loop; fully
  * open they are bypassed), "tape" 0..1 (soft saturation in the loop plus a slow wobble of the delay
- * times), "mix" 0..1 (equal-power dry/wet), "routing" (index into DELAY_ROUTING).
+ * times), "mix" 0..1 (equal-power dry/wet), "crossfeed" 0..1 (how much of the feedback crosses to the other line).
  *
  * Costs nothing while idle: with no input and nothing left in the lines it skips the work.
  */
@@ -131,7 +129,7 @@ export class Delay implements DspModule {
   private lp = 20000;
   private tape = 0.3;
   private mix = 0.35;
-  private ping = 0;
+  private cross = 0;
 
   // Smoothed values in use.
   private timeNow = [0, 0];
@@ -143,7 +141,7 @@ export class Delay implements DspModule {
   private tapeNow = 0.3;
   private dryNow = Math.cos(0.35 * Math.PI * 0.5);
   private wetNow = Math.sin(0.35 * Math.PI * 0.5);
-  private pingNow = 0;
+  private crossNow = 0;
   private started = false;
   /**
    * Feedback and mix as last heard (knob plus modulation) plus MOD_METER_OFFSET; 0 = not patched. The
@@ -218,8 +216,8 @@ export class Delay implements DspModule {
       case 'mix':
         this.mix = Math.min(1, Math.max(0, value));
         break;
-      case 'routing':
-        this.ping = Math.round(value) === 1 ? 1 : 0;
+      case 'crossfeed':
+        this.cross = Math.min(1, Math.max(0, value));
         break;
     }
   }
@@ -319,7 +317,7 @@ export class Delay implements DspModule {
     const tc = this.timeCoef;
     const pc = this.paramCoef;
     const fbT = this.feedback;
-    const pingT = this.ping;
+    const crossT = this.cross;
     const tapeT = this.tape;
     // The filters' one-pole coefficients, from their cutoffs (bypassed when fully open).
     const klT = this.lp >= DELAY_LP_OPEN_HZ ? 1 : 1 - Math.exp((-2 * Math.PI * this.lp) / this.sampleRate);
@@ -358,7 +356,7 @@ export class Delay implements DspModule {
     let tape = this.tapeNow;
     let dry = this.dryNow;
     let wet = this.wetNow;
-    let png = this.pingNow;
+    let png = this.crossNow;
     let lpL = this.lpL;
     let lpR = this.lpR;
     let hpL = this.hpL;
@@ -382,7 +380,7 @@ export class Delay implements DspModule {
       tape = tapeT + (tape - tapeT) * pc;
       dry = dryT + (dry - dryT) * pc;
       wet = wetT + (wet - wetT) * pc;
-      png = pingT + (png - pingT) * pc;
+      png = crossT + (png - crossT) * pc;
       mixK = mixT + (mixK - mixT) * pc;
       if (mixMod) {
         // Straight from the modulated value: an LFO of a few Hz must not be smoothed away.
@@ -429,7 +427,7 @@ export class Delay implements DspModule {
       const fR = eR - nR;
       const yR = hermite(bR, w - nR, mask, fR);
 
-      // Into the lines: stereo = each side its own input and its own feedback. Ping-pong = the mono input
+      // Into the lines (png = crossfeed): 0 = each side its own input and its own feedback. 1 = the mono input
       // into the left line only, and each line fed back into the other.
       let vL = xl + png * (mono - xl) + fbE * (yL + png * (yR - yL));
       let vR = xr * (1 - png) + fbE * (yR + png * (yL - yR));
@@ -475,7 +473,7 @@ export class Delay implements DspModule {
     this.tapeNow = tape;
     this.dryNow = dry;
     this.wetNow = wet;
-    this.pingNow = png;
+    this.crossNow = png;
     this.lpL = lpL;
     this.lpR = lpR;
     this.hpL = hpL;
@@ -533,6 +531,6 @@ export class Delay implements DspModule {
     this.tapeNow = this.tape;
     this.dryNow = Math.cos(this.mix * Math.PI * 0.5);
     this.wetNow = Math.sin(this.mix * Math.PI * 0.5);
-    this.pingNow = this.ping;
+    this.crossNow = this.cross;
   }
 }

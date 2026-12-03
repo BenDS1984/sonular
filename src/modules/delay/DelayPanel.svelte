@@ -1,5 +1,4 @@
 <script lang="ts">
-  import Segmented from '../../ui/components/Segmented.svelte';
     import { DELAY_MODES, DELAY_MULTIPLES, DELAY_START_DIVISION } from '../../engine/modules/Delay';
   import { CLOCK_DEFAULTS, CLOCK_RATIOS } from '../../engine/modules/Clock';
   import { meterValue } from '../../engine/engine.svelte';
@@ -10,20 +9,14 @@
 
   let { module, def }: ModulePanelProps = $props();
 
-  const W = 438;
-  const H = 76;
+  const W = 274;
+  const H = 46;
   const PAD = 6;
   const SIDES = ['L', 'R'] as const;
-  const ROUTING = [
-    { value: '0', label: 'Stereo', title: 'Each side delays its own input' },
-    { value: '1', label: 'Ping-pong', title: 'The echoes bounce between left and right' },
-  ];
-
   const param = (id: string, fallback: number) => module.params[id] ?? fallback;
   /** The cable into the clock input, if any: then the knobs count pulses of that clock instead of milliseconds. */
   const clockCable = $derived(patch.cables.find((c) => c.to.module === module.id && c.to.port === 'clock'));
   const sync = $derived(clockCable !== undefined);
-  const ping = $derived(Math.round(param('routing', 0)) === 1);
 
   /** The length of one clock pulse in ms (a Clock module's ratio at the project tempo; another source counts as a 1/16 clock). */
   const pulseMs = $derived.by(() => {
@@ -61,29 +54,37 @@
     const fb = liveFb > 0 ? liveFb - MOD_METER_OFFSET : param('feedback', 0.4);
     const mix = liveMix > 0 ? liveMix - MOD_METER_OFFSET : param('mix', 0.35);
     const wet = Math.sin(mix * Math.PI * 0.5);
-    const span = ping ? (tL + tR) * 2 : Math.max(tL, tR) * 3.2;
+    const cross = param('crossfeed', 0);
+    const span = Math.max(tL, tR) * 3.2 + (tL + tR) * cross;
     const echoes: Echo[] = [{ t: 0, height: Math.cos(mix * Math.PI * 0.5), side: 0 }];
     const MIN = 0.03; // about −30 dB
-    if (ping) {
-      // Ping-pong: the left line echoes, the right repeats each one, the left repeats that again, and so on.
-      let t = 0;
-      let a = 1;
-      for (let k = 0; k < 40; k++) {
-        const left = k % 2 === 0;
-        t += left ? tL : tR;
-        if (k > 0) a *= fb;
-        if (t > span || a * wet < MIN) break;
-        echoes.push({ t, height: a * wet, side: left ? 1 : 2 });
-      }
-    } else {
-      for (const [side, t1] of [
-        [1, tL],
-        [2, tR],
-      ] as const) {
-        for (let n = 1, a = 1; n < 60 && n * t1 <= span && a * wet >= MIN; n++, a *= fb) {
-          echoes.push({ t: n * t1, height: a * wet, side });
+    // Follow the signal through the loop. A state is "enters a line": its side, how many times it has been through the
+    // left and the right line, and its level (paths that arrive at the same state add up). Entering a line means an echo
+    // there, one line time later; the feedback then splits: 1 − cross stays on that line, cross goes to the other.
+    // Mono input: 1 into the left line, 1 − cross into the right.
+    let level = new Map<string, { side: 1 | 2; nL: number; nR: number; a: number }>();
+    level.set('1,0,0', { side: 1, nL: 0, nR: 0, a: 1 });
+    if (cross < 1) level.set('2,0,0', { side: 2, nL: 0, nR: 0, a: 1 - cross });
+    for (let hop = 0; hop < 60 && level.size > 0; hop++) {
+      const next = new Map<string, { side: 1 | 2; nL: number; nR: number; a: number }>();
+      for (const s of level.values()) {
+        const nL = s.nL + (s.side === 1 ? 1 : 0);
+        const nR = s.nR + (s.side === 2 ? 1 : 0);
+        const t = nL * tL + nR * tR;
+        const h = s.a * wet;
+        if (t > span || h < MIN) continue;
+        echoes.push({ t, height: h, side: s.side });
+        for (const to of [1, 2] as const) {
+          const share = to === s.side ? 1 - cross : cross;
+          const a = s.a * fb * share;
+          if (a * wet < MIN * 0.5) continue;
+          const key = `${to},${nL},${nR}`;
+          const have = next.get(key);
+          if (have) have.a += a;
+          else next.set(key, { side: to, nL, nR, a });
         }
       }
+      level = next;
     }
     return { echoes, span };
   });
@@ -132,24 +133,9 @@
         </button>
       </div>
     {/each}
-    <div class="rest">
-      <div class="restknobs">
-        <div class="cell"><ParamKnob {module} {def} param="feedback" compact /></div>
-        <div class="cell"><ParamKnob {module} {def} param="hp" compact /></div>
-        <div class="cell"><ParamKnob {module} {def} param="lp" compact /></div>
-        <div class="cell"><ParamKnob {module} {def} param="tape" compact /></div>
-        <div class="cell"><ParamKnob {module} {def} param="mix" compact /></div>
-      </div>
-      <!-- At the height of the note buttons: the routing. -->
-      <div class="controls">
-        <Segmented
-          value={String(ping ? 1 : 0)}
-          options={ROUTING}
-          label="Routing"
-          onchange={(v) => (module.params.routing = Number(v))}
-        />
-      </div>
-    </div>
+    {#each ['feedback', 'crossfeed', 'hp', 'lp', 'tape', 'mix'] as id (id)}
+      <div class="cell"><ParamKnob {module} {def} param={id} compact /></div>
+    {/each}
   </div>
 </div>
 
@@ -212,30 +198,13 @@
     color: var(--text-muted);
     font-size: var(--text-xs);
   }
+  /* Four knobs a row: the two times (with their note buttons) and feedback, crossfeed; then HP, LP, tape and mix. */
   .knobs {
-    display: flex;
-    justify-content: space-between;
-    align-items: flex-start;
-    gap: var(--space-3);
-  }
-  .rest {
-    display: flex;
-    flex: 1;
-    flex-direction: column;
-    align-items: stretch;
-    gap: 4px;
-    margin-left: var(--space-2);
-  }
-  .restknobs {
-    display: flex;
-    justify-content: space-between;
-  }
-  .controls {
-    display: flex;
-    align-items: center;
-    justify-content: flex-end;
-    gap: 8px;
-    padding-bottom: 2px;
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    justify-items: center;
+    align-items: start;
+    gap: var(--space-2) 0;
   }
   .side,
   .cell {

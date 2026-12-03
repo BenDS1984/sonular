@@ -122,8 +122,8 @@ function noise(color: number): Noise {
   return n;
 }
 
-/** A Dual Delay with feedback, filters and tape, in stereo or ping-pong. */
-function dualDelay(routing: number, modulated = false): Delay {
+/** A Dual Delay with feedback, filters and tape, with no crossfeed or full (ping-pong). */
+function dualDelay(crossfeed: number, modulated = false): Delay {
   const d = new Delay(SR);
   // The mix and feedback inputs (2 and 3) are unpatched, or both carry the bench's test signal.
   const process = d.process.bind(d);
@@ -133,7 +133,7 @@ function dualDelay(routing: number, modulated = false): Delay {
   d.setParam('tape', 0.5);
   d.setParam('hp', 200);
   d.setParam('lp', 6000);
-  d.setParam('routing', routing);
+  d.setParam('crossfeed', crossfeed);
   d.reset();
   return d;
 }

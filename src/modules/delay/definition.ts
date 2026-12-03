@@ -1,4 +1,4 @@
-import { DELAY_MULTIPLES, DELAY_START_DIVISION, DELAY_FREE_MAX_MS, DELAY_MODES, DELAY_ROUTING } from '../../engine/modules/Delay';
+import { DELAY_MULTIPLES, DELAY_START_DIVISION, DELAY_FREE_MAX_MS, DELAY_MODES } from '../../engine/modules/Delay';
 import type { ModuleDefinition, ParamSpec } from '../types';
 import DelayPanel from './DelayPanel.svelte';
 
@@ -14,10 +14,10 @@ export const delay: ModuleDefinition = {
   title: 'Dual Delay',
   category: 'Effects',
   description:
-    'A left and a right delay line, each free in milliseconds, or a multiple of the pulse of a Clock patched into clock (straight, triplet or dotted), so the echoes follow the tempo. One shared feedback with a high-pass and a low-pass in the loop, tape saturation and wobble, and a dry/wet mix. Stereo or ping-pong. The mix and fdbk inputs move those two knobs from a modulation signal (an LFO, an Envelope). The screen draws the echoes.',
+    'A left and a right delay line, each free in milliseconds, or a multiple of the pulse of a Clock patched into clock (straight, triplet or dotted), so the echoes follow the tempo. One shared feedback with a high-pass and a low-pass in the loop, tape saturation and wobble, and a dry/wet mix. A crossfeed knob sends the feedback across to the other side: from stereo echoes to full ping-pong. The mix and fdbk inputs move those two knobs from a modulation signal (an LFO, an Envelope). The screen draws the echoes.',
   summary: 'Stereo delay that follows a Clock, with feedback and tape.',
   signal: 'audio',
-  width: 464,
+  width: 300,
   inputs: [
     { id: 'inL', label: 'L', signal: 'audio' },
     { id: 'inR', label: 'R', signal: 'audio' },
@@ -58,7 +58,7 @@ export const delay: ModuleDefinition = {
     { id: 'lp', label: 'LP', min: 500, max: 20000, default: 20000, scale: 'log', format: 'hz' },
     { id: 'tape', label: 'Tape', min: 0, max: 1, default: 0.3, format: 'percent' },
     { id: 'mix', label: 'Mix', min: 0, max: 1, default: 0.35, format: 'percent' },
-    { id: 'routing', label: 'Routing', min: 0, max: DELAY_ROUTING.length - 1, default: 0, step: 1, format: 'choice', choices: [...DELAY_ROUTING] },
+    { id: 'crossfeed', label: 'Cross', min: 0, max: 1, default: 0, format: 'percent' },
   ],
   panel: DelayPanel,
   engine: 'native:delay',

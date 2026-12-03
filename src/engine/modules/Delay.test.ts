@@ -129,8 +129,8 @@ describe('Dual Delay', () => {
     expect(l![14400]).toBeCloseTo(0.25, 4);
   });
 
-  it('ping-pong bounces the echoes between the sides', () => {
-    const { d, t } = setup({ sync: 0, timeL: 100, timeR: 50, feedback: 0.5, routing: 1 });
+  it('full crossfeed bounces the echoes between the sides (ping-pong)', () => {
+    const { d, t } = setup({ sync: 0, timeL: 100, timeR: 50, feedback: 0.5, crossfeed: 1 });
     const [l, r] = run(d, t, 0.6, impulse);
     expect(l![4800]).toBeCloseTo(1, 4); // left first
     expect(r![4800]).toBe(0);
