@@ -37,6 +37,7 @@ import { setControl, shownValue } from '../automation.svelte';
 import TrackLevel from '../components/TrackLevel.svelte';
   import { getDefinition } from '../../modules/registry';
   import { project } from '../../patch/patch.svelte';
+  import { prefs } from '../prefs.svelte';
   import { CHANNEL_TYPE } from '../../patch/operations';
   import {
     addClip,
@@ -409,9 +410,9 @@ import { loadWaveform, waveformOf } from '../../samples/waveforms.svelte';
     return () => cancelAnimationFrame(raf);
   });
 
-  /** While playing, turn the page when the playhead runs out of view (not while dragging). */
+  /** While playing, turn the page when the playhead runs out of view (not while dragging, and only when following is on). */
   function follow(beat: number) {
-    if (!body || drag || blockDrag) return;
+    if (!prefs.followPlayhead || !body || drag || blockDrag) return;
     const x = beat * timelineView.ppb;
     const left = body.scrollLeft;
     if (x > left + body.clientWidth - 24 || x < left) {
@@ -1342,6 +1343,16 @@ import { loadWaveform, waveformOf } from '../../samples/waveforms.svelte';
       Loop
     </button>
     <span class="grow"></span>
+    <button
+      class="tool follow-toggle"
+      class:on={prefs.followPlayhead}
+      type="button"
+      aria-pressed={prefs.followPlayhead}
+      title={prefs.followPlayhead ? 'The view follows the playhead while playing. Click to keep the view still.' : 'The view stays where it is while playing. Click to follow the playhead.'}
+      onclick={() => (prefs.followPlayhead = !prefs.followPlayhead)}
+    >
+      Follow
+    </button>
     <button class="tool icon" type="button" title="Zoom out around the playhead (Ctrl + wheel: around the pointer)" aria-label="Zoom out" onclick={() => zoomAtPlayhead(1 / 1.5)}>
       <svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true"><path d="M3 8h10" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" /></svg>
     </button>
@@ -2074,6 +2085,10 @@ import { loadWaveform, waveformOf } from '../../samples/waveforms.svelte';
     width: 24px;
     padding: 0;
     justify-content: center;
+  }
+  .follow-toggle.on {
+    background: var(--surface-control-hover);
+    border-color: var(--border-focus);
   }
   .loop-toggle.on {
     background: var(--loop-color);

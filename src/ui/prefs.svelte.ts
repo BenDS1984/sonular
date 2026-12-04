@@ -25,6 +25,8 @@ interface Prefs {
   cablesVisible: boolean;
   /** How opaque cables are drawn, 0.1..1 (a cable pointed at or selected is always fully shown). */
   cableOpacity: number;
+  /** The timeline view turns the page along with the playhead while playing. */
+  followPlayhead: boolean;
 }
 
 const DEFAULTS: Prefs = {
@@ -39,6 +41,7 @@ const DEFAULTS: Prefs = {
   sampleMuted: false,
   cablesVisible: true,
   cableOpacity: 1,
+  followPlayhead: true,
 };
 
 function load(): Prefs {

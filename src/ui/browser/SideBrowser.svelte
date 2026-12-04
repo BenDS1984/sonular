@@ -8,6 +8,7 @@
   - drag the right edge to change the width; the B key or the button in the top bar hides it
 -->
 <script lang="ts">
+  import { tick } from 'svelte';
   import { CATEGORY_ORDER, MODULES } from '../../modules/registry';
   import type { ModuleDefinition } from '../../modules/types';
   import { prefs } from '../prefs.svelte';
@@ -66,12 +67,18 @@
   });
 
   // A double-click on the canvas asks for the module search field.
+  // Only a new request counts: switching tabs afterwards (e.g. to Samples) must stay possible.
+  let handledTick = sideBrowser.focusTick;
   $effect(() => {
-    if (sideBrowser.focusTick > 0) {
-      prefs.browserTab = 'modules';
+    const requested = sideBrowser.focusTick;
+    if (requested === handledTick) return;
+    handledTick = requested;
+    prefs.browserTab = 'modules';
+    // The search field only exists once the Modules tab is shown.
+    void tick().then(() => {
       input?.focus();
       input?.select();
-    }
+    });
   });
 
   function add(def: ModuleDefinition) {
@@ -145,7 +152,10 @@
       role="tab"
       aria-selected={tab === 'samples'}
       class:on={tab === 'samples'}
-      onclick={() => (prefs.browserTab = 'samples')}>Samples</button
+      onclick={() => {
+        prefs.browserTab = 'samples';
+        sideBrowser.place = null; // no longer adding a module at a clicked spot
+      }}>Samples</button
     >
   </div>
   {#if tab === 'samples'}
