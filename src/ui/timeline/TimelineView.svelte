@@ -1609,6 +1609,9 @@ import { loadWaveform, waveformOf } from '../../samples/waveforms.svelte';
               onpointerdown={onrowpointerdown}
               ondblclick={(e) => onrowdblclick(e, t.patch, r.module.id)}
             >
+              {#if !t.patch.free && clipsOn(t.patch, r.module.id).length === 0}
+                <span class="drop-hint">Double-click to add a block</span>
+              {/if}
               {#each clipsOn(t.patch, r.module.id) as c (c.id)}
                 {@const selected = isClipSelected(t.patch.id, c.id)}
                 <div
