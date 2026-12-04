@@ -24,7 +24,7 @@ export const filter: ModuleDefinition = {
     { id: 'type', label: 'Type', min: 0, max: 2, default: 0, step: 1, format: 'choice', choices: ['Low-pass', 'Band-pass', 'High-pass'] },
     { id: 'cutoff', label: 'Cutoff', min: 20, max: 20000, default: 1000, scale: 'log', format: 'hz' },
     { id: 'resonance', label: 'Resonance', min: 0, max: 1, default: 0, format: 'percent' },
-    { id: 'mod', label: 'Mod', min: -4, max: 4, default: 0, bipolar: true, format: 'octaves' },
+    { id: 'mod', label: 'Mod', min: -10, max: 10, default: 0, bipolar: true, format: 'octaves' },
   ],
   panel: FilterPanel,
   engine: 'faust:filter',

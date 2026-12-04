@@ -24,17 +24,18 @@ cutoff = hslider("cutoff", 1000, 20, 20000, 0.01) : smo;
 // knob. It depends on a slider only, so Faust computes it once per block.
 res = hslider("resonance", 0, 0, 1, 0.0001);
 k = 1 / (0.7071 * pow(35.0, res)) : smo;
-modAmt = hslider("mod", 0, -4, 4, 0.01) : smo;
+// Up to 10 octaves per unit: as wide as the whole cutoff range (20 Hz to 20 kHz), so a full LFO can sweep all of it.
+modAmt = hslider("mod", 0, -10, 10, 0.01) : smo;
 type = hslider("type", 0, 0, 2, 1);
 
 wLow = (type < 0.5) : smo;
 wBand = ((type > 0.5) & (type < 1.5)) : smo;
 wHigh = (type > 1.5) : smo;
 
-// 2^x for |x| <= 6: e^(16 z) with z = x ln2 / 16, e^z by a series, then four squarings.
+// 2^x for |x| <= 10: e^(16 z) with z = x ln2 / 16, e^z by a series, then four squarings.
 exp2(x) = e3 * e3
 with {
-  z = max(-6.0, min(6.0, x)) * (0.6931472 / 16.0);
+  z = max(-10.0, min(10.0, x)) * (0.6931472 / 16.0);
   e0 = 1 + z * (1 + z * (0.5 + z * (0.16666667 + z * (0.041666668 + z * 0.008333334))));
   e1 = e0 * e0;
   e2 = e1 * e1;
@@ -74,7 +75,7 @@ with {
 };
 
 // A meter for the panel: how many octaves the modulation moves the cutoff right now.
-shiftMeter = _ <: attach(_, (*(modAmt) : vbargraph("shift", -8, 8)));
+shiftMeter = _ <: attach(_, (*(modAmt) : vbargraph("shift", -12, 12)));
 
 // (left, right, mod) -> shared coefficients -> two channels.
 process = (_, _, (shiftMeter : coefs)) : route(7, 12, (3, 1), (4, 2), (5, 3), (6, 4), (7, 5), (1, 6), (3, 7), (4, 8), (5, 9), (6, 10), (7, 11), (2, 12))

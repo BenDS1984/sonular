@@ -120,6 +120,15 @@ describe('Filter modulation input', () => {
     expect(gainAt({ type: 0, cutoff: 1000, resonance: 0, mod: 4 }, 1000, 0)).toBeCloseTo(-3.01, 0);
   });
 
+  it('lets a full modulation sweep the whole cutoff range, from any cutoff', () => {
+    // Mod +10 octaves per unit, signal +1: from a cutoff of 20 Hz the filter reaches the top of the range.
+    expect(gainAt({ type: 0, cutoff: 20, resonance: 0, mod: 10 }, 15000, 1)).toBeGreaterThan(-3);
+    // And from the top down to the bottom with signal -1: 20 kHz falls to 20 Hz.
+    expect(gainAt({ type: 0, cutoff: 20000, resonance: 0, mod: 10 }, 200, -1)).toBeLessThan(-30);
+    // Mid cutoff, signal +1 reaches the top as well.
+    expect(gainAt({ type: 0, cutoff: 1000, resonance: 0, mod: 10 }, 15000, 1)).toBeGreaterThan(-3);
+  });
+
   it('reports to the panel how many octaves the cutoff is moved right now', () => {
     const dsp = filter({ cutoff: 1000, mod: 2 });
     render(dsp, 0.5, sine(220), () => 0.75);
@@ -153,7 +162,7 @@ describe('Filter stereo and silence', () => {
     for (const type of [0, 1, 2]) {
       for (const cutoff of [20, 20000]) {
         for (const resonance of [0, 1]) {
-          for (const mod of [-4, 4]) {
+          for (const mod of [-10, 10]) {
             const { L, R } = render(
               filter({ type, cutoff, resonance, mod }),
               0.5,
