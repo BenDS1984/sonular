@@ -38,7 +38,7 @@
   // The pattern that plays now (-1: none, or only the one being edited).
   const playing = $derived(engineState.playing && (patterned || hasBlocks) ? Math.round(meterValue(module.id, 'pattern')) : -1);
   const status = $derived.by(() => {
-    if (owner.free) return { kind: 'free', text: `Free: plays pattern ${bankLetter(bank)}` };
+    if (owner.free) return { kind: 'free', text: `Free: plays pattern ${bankLetter(playing >= 0 ? playing : bank)}` };
     if (!hasBlocks) return { kind: 'silent', text: 'Timeline: silent (no blocks). Put the patch in Free to play on its own' };
     if (!engineState.playing) return { kind: 'follows', text: 'Timeline: plays its blocks' };
     if (playing >= 0) return { kind: 'timeline', text: `Timeline: plays pattern ${bankLetter(playing)}` };
@@ -115,7 +115,7 @@
 <button
   type="button"
   class="status {status.kind}"
-  style:--bank-color={bankColor(status.kind === 'timeline' ? playing : bank)}
+  style:--bank-color={bankColor(playing >= 0 && (status.kind === 'timeline' || status.kind === 'free') ? playing : bank)}
   title="Show this sequencer on the timeline"
   onclick={() => showOnTimeline(owner.id, module.id)}
 >
