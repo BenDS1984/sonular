@@ -16,7 +16,9 @@
   import { clampBrowserWidth, MODULE_DRAG_TYPE, sideBrowser } from './browserPanel.svelte';
   import SamplesTab from './SamplesTab.svelte';
 
-  const tab = $derived(prefs.browserTab);
+  /** On the timeline only the sample library is shown (modules are for patches). */
+  let { samplesOnly = false }: { samplesOnly?: boolean } = $props();
+  const tab = $derived(samplesOnly ? 'samples' : prefs.browserTab);
 
   let query = $state('');
   let activeIndex = $state(-1);
@@ -127,15 +129,17 @@
   }
 </script>
 
-<aside class="side-browser" style:width={`${clampBrowserWidth(prefs.browserWidth)}px`} aria-label="Browser">
+<aside class="side-browser" class:docked={samplesOnly} style:width={`${clampBrowserWidth(prefs.browserWidth)}px`} aria-label="Browser">
   <div class="tabs" role="tablist" aria-label="Browser">
-    <button
-      type="button"
-      role="tab"
-      aria-selected={tab === 'modules'}
-      class:on={tab === 'modules'}
-      onclick={() => (prefs.browserTab = 'modules')}>Modules</button
-    >
+    {#if !samplesOnly}
+      <button
+        type="button"
+        role="tab"
+        aria-selected={tab === 'modules'}
+        class:on={tab === 'modules'}
+        onclick={() => (prefs.browserTab = 'modules')}>Modules</button
+      >
+    {/if}
     <button
       type="button"
       role="tab"
@@ -231,6 +235,13 @@
     min-height: 0;
     background: var(--surface-bar);
     border-right: 1px solid var(--border-default);
+  }
+  /* On the timeline it sits beside it, so it never hides the track names. */
+  .side-browser.docked {
+    position: relative;
+    inset: auto;
+    flex: none;
+    box-shadow: none;
   }
   .tabs {
     display: flex;

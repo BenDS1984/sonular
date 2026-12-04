@@ -12,6 +12,7 @@
   import { prefs } from './prefs.svelte';
   import { MOD_KEY, REDO_KEYS } from '../platform/keys';
   import { dialogs } from './dialogs.svelte';
+  import { view } from './view.svelte';
   import { automationRecording, toggleAutomationRecording } from './recordAutomation.svelte';
 
   // ---------- New project (with confirmation when there is something to lose) ----------
@@ -104,8 +105,8 @@
       return;
     }
 
-    // B shows or hides the browser on the left of the patch.
-    if (!typing && !e.altKey && !e.repeat && e.key.toLowerCase() === 'b') {
+    // B shows or hides the browser on the left of a patch or the timeline.
+    if (!typing && !e.altKey && !e.repeat && e.key.toLowerCase() === 'b' && view.main !== 'mixer') {
       e.preventDefault();
       toggleBrowserPanel();
       return;
@@ -124,7 +125,12 @@
 <header class="topbar">
   <IconButton
     icon="browser"
-    label={prefs.browserOpen ? 'Hide the browser (B)' : 'Show the browser: modules to drag onto the patch (B)'}
+    label={view.main === 'mixer'
+      ? 'Browser (open a patch or the timeline to use it)'
+      : prefs.browserOpen
+        ? 'Hide the browser (B)'
+        : 'Show the browser: modules and samples (B)'}
+    disabled={view.main === 'mixer'}
     onclick={toggleBrowserPanel}
   />
   <div class="logo" aria-label="Sonular">

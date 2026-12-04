@@ -10,6 +10,7 @@ import { FILE_EXTENSION, ProjectFileError, fileNameFor, parseProjectFile, serial
 import * as ops from './operations';
 import { prefs } from '../ui/prefs.svelte';
 import { embedSamples, importEmbeddedSamples } from '../samples/library.svelte';
+import { usedSamples } from './audioTracks';
 import { canvasState, DEFAULT_PROJECT_NAME, fitAll, patch, project, raiseGroups, replaceProject } from './patch.svelte';
 import type { Project } from './types';
 
@@ -30,7 +31,12 @@ export function saveAs(name: string) {
 
 export async function saveProjectFile() {
   // The audio of the samples the project uses goes into the file too.
-  const hashes = [...new Set(project.patches.flatMap((p) => p.modules.flatMap((m) => (m.sample ? [m.sample] : []))))];
+  const hashes = [
+    ...new Set([
+      ...project.patches.flatMap((p) => p.modules.flatMap((m) => (m.sample ? [m.sample] : []))),
+      ...usedSamples(project),
+    ]),
+  ];
   const { samples, skipped } = hashes.length ? await embedSamples(hashes) : { samples: [], skipped: [] };
   const blob = new Blob([serializeProject(project, new Date(), samples)], { type: 'application/json' });
   const url = URL.createObjectURL(blob);

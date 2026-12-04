@@ -10,7 +10,18 @@ import { getDefinition } from '../modules/registry';
 import { CHANNEL_TYPE } from '../patch/operations';
 import { patch, project } from '../patch/patch.svelte';
 import { library, loadSampleAudio } from '../samples/library.svelte';
-import { audiblePatches, engineClips, engineLanes, nodeIdOf, structureKey, toEnginePatch } from './toEnginePatch';
+import { usedSamples } from '../patch/audioTracks';
+import {
+  audibleAudioTracks,
+  audioNodeId,
+  audiblePatches,
+  engineAudioClips,
+  engineClips,
+  engineLanes,
+  nodeIdOf,
+  structureKey,
+  toEnginePatch,
+} from './toEnginePatch';
 import { clearOverrides, overrides } from './overrides.svelte';
 
 export const engineState = $state({
@@ -195,6 +206,8 @@ let sentParams: Record<string, Record<string, number>> = {};
 let sentActive: Record<string, boolean> = {};
 /** Timeline blocks last sent to each sequencer node, as JSON. */
 let sentClips: Record<string, string> = {};
+/** Sample clips last sent to each audio track node, as JSON. */
+let sentAudioClips: Record<string, string> = {};
 /** Automation lanes last sent, as JSON. */
 let sentLanes = '';
 
@@ -230,6 +243,7 @@ export function startPatchSync(): () => void {
         sentActive = Object.fromEntries(graph.nodes.filter((n) => n.active !== undefined).map((n) => [n.id, n.active!]));
         sentClips = Object.fromEntries(graph.nodes.filter((n) => n.clips).map((n) => [n.id, JSON.stringify(n.clips)]));
         // The engine may be new (started, or restarted after an error): send the lanes again.
+        sentAudioClips = Object.fromEntries(graph.nodes.filter((n) => n.audioClips).map((n) => [n.id, JSON.stringify(n.audioClips)]));
         sentLanes = '';
         sendLanes();
         pruneRecorders(new Set(graph.nodes.map((n) => n.id)));
@@ -237,14 +251,17 @@ export function startPatchSync(): () => void {
       });
     });
 
-    // The audio of the samples the modules use goes to the engine (again after it has been closed).
+    // The audio of the samples the modules and the audio tracks use goes to the engine (again after it has been closed).
     $effect(() => {
       if (engineState.status !== 'ready') {
         sentSamples.clear();
         return;
       }
       void library.samples; // a sample added to the library later may be one a module waits for
-      const hashes = new Set(project.patches.flatMap((p) => p.modules.flatMap((m) => (m.sample ? [m.sample] : []))));
+      const hashes = new Set([
+        ...project.patches.flatMap((p) => p.modules.flatMap((m) => (m.sample ? [m.sample] : []))),
+        ...usedSamples(project), // the clips of the audio tracks
+      ]);
       untrack(() => {
         for (const hash of hashes) void sendSample(hash);
       });
@@ -303,6 +320,31 @@ export function startPatchSync(): () => void {
     $effect(() => {
       if (engineState.status !== 'ready') return;
       sendLanes();
+    });
+
+    // Audio tracks: level, sample clips, and heard or not (mute/solo, together with the patches).
+    $effect(() => {
+      if (engineState.status !== 'ready') return;
+      const heard = audibleAudioTracks(project);
+      for (const t of project.audioTracks) {
+        const id = audioNodeId(t.id);
+        if (!(id in sentParams)) continue; // the graph with this track is not sent yet
+        if (sentParams[id]!['level'] !== t.level) {
+          audio.setParam(id, 'level', t.level);
+          sentParams[id]!['level'] = t.level;
+        }
+        const clips = engineAudioClips(t);
+        const key = JSON.stringify(clips);
+        if (sentAudioClips[id] !== key) {
+          audio.setAudioClips(id, clips);
+          sentAudioClips[id] = key;
+        }
+        const active = heard.has(t.id);
+        if (id in sentActive && sentActive[id] !== active) {
+          audio.setSinkActive(id, active);
+          sentActive[id] = active;
+        }
+      }
     });
 
     $effect(() => {

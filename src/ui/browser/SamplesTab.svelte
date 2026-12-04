@@ -4,6 +4,7 @@
   - click a sample to listen to it (click again to stop); one sample plays at a time, and its
     waveform shows how far it has played
   - right-click a sample to rename or delete it
+  - drag a sample onto an audio track on the timeline
   The library stays when the app is closed; it is not part of a project.
 -->
 <script lang="ts">
@@ -22,6 +23,7 @@
   import { formatBytes, formatSampleLength, PEAK_COUNT, SAMPLE_DRAG_TYPE } from '../../samples/sampleFiles';
   import type { SampleInfo } from '../../platform/sampleStore';
   import { prefs } from '../prefs.svelte';
+  import { sampleDrag } from './browserPanel.svelte';
 
   void loadLibrary();
   onDestroy(stopPreview);
@@ -65,6 +67,8 @@
     if (files.length) void addSampleFiles(files);
   }
 
+  // ---------- Dragging onto an audio track ----------
+
   // ---------- Renaming ----------
 
   let renaming = $state<string | null>(null);
@@ -93,6 +97,7 @@
     if (!e.dataTransfer) return;
     e.dataTransfer.setData(SAMPLE_DRAG_TYPE, s.hash);
     e.dataTransfer.effectAllowed = 'copy';
+    sampleDrag.hash = s.hash;
   }
 
   // ---------- Right-click menu ----------
@@ -133,8 +138,9 @@
         class="sample"
         class:playing
         role="listitem"
-        draggable="true"
+        draggable={renaming !== s.id}
         ondragstart={(e) => dragSample(e, s)}
+        ondragend={() => (sampleDrag.hash = null)}
         oncontextmenu={(e) => openMenu(e, s)}
       >
         {#if renaming === s.id}
