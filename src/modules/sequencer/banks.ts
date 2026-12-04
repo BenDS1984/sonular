@@ -78,5 +78,11 @@ export function readBank(params: Record<string, number>, bank: number): Record<s
   return out;
 }
 
-/** The letter a bank is shown with: A for bank 0, B for bank 1, ... */
-export const bankLetter = (bank: number): string => String.fromCharCode(65 + bank);
+/**
+ * A timeline block with this "bank" does not pick a pattern: the sequencer only runs while the block
+ * lasts, and the pattern comes from its pattern knob and pattern input, as without a timeline.
+ */
+export const BANK_FOLLOW = -1;
+
+/** The letter a bank is shown with: A for bank 0, B for bank 1, ...; M for a block that follows the pattern input. */
+export const bankLetter = (bank: number): string => (bank === BANK_FOLLOW ? 'M' : String.fromCharCode(65 + bank));

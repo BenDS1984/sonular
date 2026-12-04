@@ -164,7 +164,7 @@ export class Sequencer implements DspModule {
   setClips(clips: readonly EngineClip[]): void {
     const blocks = clips
       .filter((c) => Number.isFinite(c.start) && Number.isFinite(c.end) && c.end > c.start)
-      .map((c): Block => ({ start: c.start, end: c.end, bank: Math.min(SEQUENCER_BANKS - 1, Math.max(0, Math.round(c.bank) || 0)) }))
+      .map((c): Block => ({ start: c.start, end: c.end, bank: c.bank < 0 ? -1 : Math.min(SEQUENCER_BANKS - 1, Math.max(0, Math.round(c.bank) || 0)) }))
       .sort((a, b) => a.start - b.start);
     // Keep playing the same block when it is still there (an edit while playing), else find it
     // again on the next sample.
@@ -233,7 +233,7 @@ export class Sequencer implements DspModule {
     let next = this.next;
     let block = current >= 0 ? blocks[current] : undefined;
     // Before the first clock pulse there is no step to wait for: follow the cv straight away.
-    if (this.cvConnected && step < 0 && !useBlocks) this.setShift(this.shiftFor(cv[0]!));
+    if (this.cvConnected && step < 0 && (!useBlocks || (block !== undefined && block.bank < 0))) this.setShift(this.shiftFor(cv[0]!));
     for (let i = 0; i < frames; i++) {
       let inBlock = true;
       if (useBlocks) {
@@ -257,7 +257,8 @@ export class Sequencer implements DspModule {
         high = true;
         // The pattern is chosen on the pulse, so it changes with the next step and never mid-step.
         if (running && inBlock) {
-          if (this.cvConnected && !useBlocks) this.setShift(this.shiftFor(cv[i]!));
+          // Without blocks, and in a block that follows the pattern input (bank −1), the cv picks the pattern.
+          if (this.cvConnected && (!useBlocks || block!.bank < 0)) this.setShift(this.shiftFor(cv[i]!));
           step = (step + 1) % this.curLen;
           modReady = false;
           // Chance: 100 % always plays and 0 % never does, without drawing a number.

@@ -2,6 +2,7 @@
  * Timeline data operations: sequencer blocks (clips), automation lanes and the song settings.
  * Plain functions that mutate in place, like ./operations. Times are in beats (4 beats = 1 bar).
  */
+import { BANK_FOLLOW } from '../modules/sequencer/banks';
 import type { ModuleDefinition, ParamSpec } from '../modules/types';
 import { positionAt } from '../engine/core/automation';
 import { fromNormalized, quantize, toNormalized } from '../ui/scale';
@@ -36,8 +37,9 @@ export const hasBanks = (def: ModuleDefinition | undefined): boolean => (def?.ba
 /** Whether a module type gets a row on the timeline: blocks (banks) and/or lights for its gates. */
 export const hasTimelineRow = (def: ModuleDefinition | undefined): boolean => hasBanks(def) || (def?.gates?.length ?? 0) > 0;
 
-/** A bank number brought into a module's range (whole, 0..banks-1). */
+/** A bank number brought into a module's range (whole, 0..banks-1); BANK_FOLLOW stays as it is. */
 export function clampBank(def: ModuleDefinition | undefined, bank: number): number {
+  if (bank === BANK_FOLLOW) return BANK_FOLLOW;
   const last = (def?.banks ?? 1) - 1;
   return Number.isFinite(bank) ? Math.min(last, Math.max(0, Math.round(bank))) : 0;
 }

@@ -11,6 +11,8 @@ export const bankClipboard = $state({ steps: null as Record<string, number> | nu
 const BANK_HUES = [205, 150, 42, 12, 330, 275, 235, 95];
 
 export function bankColor(bank: number, lightness = 58, alpha = 1): string {
+  // A block that follows the pattern input has no pattern of its own: a neutral colour.
+  if (bank < 0) return `hsl(190 8% ${lightness}% / ${alpha})`;
   const hue = BANK_HUES[((bank % BANK_HUES.length) + BANK_HUES.length) % BANK_HUES.length]!;
   return `hsl(${hue} 55% ${lightness}% / ${alpha})`;
 }

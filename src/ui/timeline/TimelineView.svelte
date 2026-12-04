@@ -41,7 +41,6 @@ import TrackLevel from '../components/TrackLevel.svelte';
   import {
     addClip,
     BEATS_PER_BAR,
-    duplicateClip,
     freeRange,
     nearestGroupShift,
     nextClipId,
@@ -113,7 +112,7 @@ import { loadWaveform, waveformOf } from '../../samples/waveforms.svelte';
   } from './clipSelection.svelte';
   import { blockClipboard } from './blockClipboard';
   import { bankColor } from '../../modules/sequencer/bankClipboard.svelte';
-  import { bankLetter } from '../../modules/sequencer/banks';
+  import { BANK_FOLLOW, bankLetter } from '../../modules/sequencer/banks';
   import { channelColor } from '../channelColors';
   import EditableName from '../components/EditableName.svelte';
   import { flash, showModule } from '../focus.svelte';
@@ -808,6 +807,7 @@ import { loadWaveform, waveformOf } from '../../samples/waveforms.svelte';
   /** What a block says: "Pattern A", or just the letter when the block is narrow. */
   function blockLabel(c: Clip): string {
     const letter = bankLetter(c.bank);
+    if (c.bank === BANK_FOLLOW) return c.length * ppb >= 90 ? 'Pattern input' : letter;
     return c.length * ppb >= 64 ? `Pattern ${letter}` : letter;
   }
 
@@ -958,7 +958,7 @@ import { loadWaveform, waveformOf } from '../../samples/waveforms.svelte';
     e.stopPropagation();
     const module = patch.modules.find((m) => m.id === clip.module);
     if (!module) return;
-    module.params['bank'] = clip.bank;
+    if (clip.bank !== BANK_FOLLOW) module.params['bank'] = clip.bank;
     showModule(patch.id, module.id);
   }
 
@@ -1204,15 +1204,14 @@ import { loadWaveform, waveformOf } from '../../samples/waveforms.svelte';
     return any;
   }
 
-  function deleteBlock(patch: Patch, clip: Clip) {
-    removeClip(patch, clip.id);
-    clearClipSelection();
+  /** From the block menu: the whole selection (the block was selected when the menu opened). */
+  function deleteBlock() {
+    deleteSelected();
     menu = null;
   }
 
-  function copyBlock(patch: Patch, clip: Clip) {
-    const copy = duplicateClip(patch, clip.id);
-    if (copy) selectClip(patch.id, copy.id);
+  function copyBlock() {
+    duplicateSelected();
     menu = null;
   }
 
@@ -1269,7 +1268,7 @@ import { loadWaveform, waveformOf } from '../../samples/waveforms.svelte';
       if (reverseSelected()) e.preventDefault();
     } else if (!mod && !e.altKey && /^[a-z]$/i.test(e.key)) {
       // A–H: the pattern the blocks play.
-      if (setSelectedBank(e.key.toUpperCase().charCodeAt(0) - 65)) e.preventDefault();
+      if (setSelectedBank(key === 'm' ? BANK_FOLLOW : e.key.toUpperCase().charCodeAt(0) - 65)) e.preventDefault();
     }
   }
 
@@ -1623,13 +1622,14 @@ import { loadWaveform, waveformOf } from '../../samples/waveforms.svelte';
                   role="button"
                   tabindex="-1"
                   aria-pressed={selected}
-                  aria-label={`Pattern ${bankLetter(c.bank)}, block ${formatPosition(c.start)}, ${formatLength(c.length)}`}
-                  title={`Pattern ${bankLetter(c.bank)}: ${formatPosition(c.start)} – ${formatPosition(c.start + c.length)} (${formatLength(c.length)})`}
+                  aria-label={`${c.bank === BANK_FOLLOW ? 'Pattern input' : `Pattern ${bankLetter(c.bank)}`}, block ${formatPosition(c.start)}, ${formatLength(c.length)}`}
+                  title={`${c.bank === BANK_FOLLOW ? 'Runs while the block lasts; the pattern comes from the pattern input' : `Pattern ${bankLetter(c.bank)}`}: ${formatPosition(c.start)} – ${formatPosition(c.start + c.length)} (${formatLength(c.length)})`}
                   onpointerdown={(e) => onblockpointerdown(e, t.patch, c)}
                   ondblclick={(e) => openBlock(e, t.patch, c)}
                   oncontextmenu={(e) => {
                     e.preventDefault();
-                    selectClip(t.patch.id, c.id);
+                    // Right-clicking a selected block keeps the selection, so the menu acts on all of them.
+                    if (!isClipSelected(t.patch.id, c.id)) selectClip(t.patch.id, c.id);
                     menu = { x: e.clientX, y: e.clientY, patch: t.patch, clip: c };
                   }}
                 >
@@ -1709,7 +1709,7 @@ import { loadWaveform, waveformOf } from '../../samples/waveforms.svelte';
                 }}
                 oncontextmenu={(e) => {
                   e.preventDefault();
-                  selectClip(t.id, c.id);
+                  if (!isClipSelected(t.id, c.id)) selectClip(t.id, c.id);
                   audioMenu = { x: e.clientX, y: e.clientY, track: t, clip: c, at: snap(bodyBeat(e), unitOf(e)) };
                 }}
               >
@@ -1817,7 +1817,7 @@ import { loadWaveform, waveformOf } from '../../samples/waveforms.svelte';
   {@const m = menu}
   <div class="backdrop" role="presentation" onpointerdown={() => (menu = null)} oncontextmenu={(e) => e.preventDefault()}></div>
   <div class="menu" role="menu" use:placeMenu={{ x: m.x, y: m.y }}>
-    <div class="menu-caption">Pattern <kbd>A–{bankLetter(banksOf(m.patch, m.clip) - 1)}</kbd></div>
+    <div class="menu-caption">Pattern <kbd>A–{bankLetter(banksOf(m.patch, m.clip) - 1)}, M</kbd></div>
     <div class="menu-banks" role="group" aria-label="Pattern">
       {#each Array.from({ length: banksOf(m.patch, m.clip) }, (_, i) => i) as b (b)}
         <button
@@ -1832,10 +1832,21 @@ import { loadWaveform, waveformOf } from '../../samples/waveforms.svelte';
           {bankLetter(b)}
         </button>
       {/each}
+      <button
+        type="button"
+        role="menuitemradio"
+        aria-checked={m.clip.bank === BANK_FOLLOW}
+        class:current={m.clip.bank === BANK_FOLLOW}
+        style:--bank-color={bankColor(BANK_FOLLOW)}
+        title="Only start and stop the sequencer while this block lasts; the pattern comes from the pattern input (key M)"
+        onclick={() => setBank(m.patch, m.clip, BANK_FOLLOW)}
+      >
+        M
+      </button>
     </div>
     <div class="menu-sep" role="separator"></div>
-    <button type="button" role="menuitem" onclick={() => copyBlock(m.patch, m.clip)}>Duplicate <kbd>Ctrl+D</kbd></button>
-    <button type="button" role="menuitem" class="danger" onclick={() => deleteBlock(m.patch, m.clip)}>Delete <kbd>Del</kbd></button>
+    <button type="button" role="menuitem" onclick={copyBlock}>Duplicate <kbd>Ctrl+D</kbd></button>
+    <button type="button" role="menuitem" class="danger" onclick={deleteBlock}>Delete <kbd>Del</kbd></button>
   </div>
 {/if}
 
@@ -1927,8 +1938,10 @@ import { loadWaveform, waveformOf } from '../../samples/waveforms.svelte';
       type="button"
       role="menuitem"
       onclick={() => {
-        const copy = duplicateAudioClip(m.track, m.clip.id);
-        if (copy) selectClip(m.track.id, copy.id);
+        const audioCopies = duplicateAudioSelected();
+        const patchBlocks = selectedBlocks().length > 0;
+        duplicateSelected();
+        if (audioCopies.length > 0) setClipSelection([...(patchBlocks ? clipSelection.keys : []), ...audioCopies]);
         audioMenu = null;
       }}>Duplicate <kbd>Ctrl+D</kbd></button
     >
@@ -1937,8 +1950,7 @@ import { loadWaveform, waveformOf } from '../../samples/waveforms.svelte';
       role="menuitem"
       class="danger"
       onclick={() => {
-        removeAudioClip(m.track, m.clip.id);
-        clearClipSelection();
+        deleteSelected();
         audioMenu = null;
       }}>Delete <kbd>Del</kbd></button
     >

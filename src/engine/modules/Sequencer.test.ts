@@ -190,3 +190,40 @@ describe('Sequencer gate meter', () => {
     expect(gateMeter(seq)).toBe(0);
   });
 });
+
+describe('Sequencer block that follows the pattern input (bank −1)', () => {
+  it('only runs inside the block and plays the pattern chosen with the knob', () => {
+    const { pitch, gate } = play([{ start: 4, end: 8, bank: -1 }], 12, { params: { ...BANKS, bank: 2 } });
+    const r = rises(gate);
+    expect(r.length).toBe(4); // one pulse a beat, only in beats 4–8
+    expect(r[0]).toBeGreaterThanOrEqual(4 * BEAT);
+    expect(pitch[r[0]! + 5]).toBeCloseTo(7 / 12, 5); // pattern C, step 1
+    expect(gate.subarray(0, 4 * BEAT).every((g) => g === 0)).toBe(true);
+    expect(gate.subarray(8 * BEAT).every((g) => g === 0)).toBe(true);
+  });
+
+  it('takes the pattern from the cv on each clock pulse', () => {
+    const t = new Transport(SR);
+    t.rewind(0);
+    const clock = new Clock(t);
+    clock.setParam('ratio1', clockRatio('1/4'));
+    const seq = new Sequencer(SR, t);
+    for (const [k, v] of Object.entries(BANKS)) seq.setParam(k, v);
+    seq.setClips([{ start: 0, end: 8, bank: -1 }]);
+    seq.onConnectionsChanged([true, true]);
+    const clockOuts = Array.from({ length: 4 }, () => new Float32Array(BLOCK_SIZE));
+    const outs = [new Float32Array(BLOCK_SIZE), new Float32Array(BLOCK_SIZE), new Float32Array(BLOCK_SIZE)];
+    // cv 0.14 selects pattern B of 8 (index 1), 0.01 pattern A.
+    const cv = new Float32Array(BLOCK_SIZE).fill(0.14);
+    const firstPitches: number[] = [];
+    const total = 2 * BEAT;
+    for (let start = 0; start < total; start += BLOCK_SIZE) {
+      t.beginBlock();
+      clock.process([], [], clockOuts, BLOCK_SIZE);
+      seq.process([clockOuts[0]!, cv], [false, false], outs, BLOCK_SIZE);
+      t.endBlock(BLOCK_SIZE);
+      if (start === 0) firstPitches.push(outs[0]![BLOCK_SIZE - 1]!);
+    }
+    expect(firstPitches[0]).toBeCloseTo(-12 / 12, 5); // pattern B, step 1
+  });
+});
