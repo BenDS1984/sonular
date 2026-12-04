@@ -3,6 +3,9 @@
   - drop audio files from the computer anywhere on the tab, or use "Add samples…" to choose them
   - click a sample to listen to it (click again to stop); one sample plays at a time, and its
     waveform shows how far it has played
+  - Ctrl+click adds a sample to the selection or takes it out, Shift+click selects a range, Ctrl+A
+    selects all shown; Delete (or right-click) removes the selected ones after a question, Escape
+    clears the selection
   - right-click a sample to rename or delete it
   - drag a sample onto an audio track on the timeline
   The library stays when the app is closed; it is not part of a project.
@@ -100,13 +103,81 @@
     sampleDrag.hash = s.hash;
   }
 
+  // ---------- Selecting several ----------
+
+  let selected = $state<string[]>([]);
+  /** Where a Shift+click range starts: the sample clicked last. */
+  let anchor: string | null = null;
+  const isSelected = (id: string) => selected.includes(id);
+  const selectedSamples = $derived(shown.filter((s) => selected.includes(s.id)));
+
+  // Samples that are gone or filtered away drop out of the selection.
+  $effect(() => {
+    const ids = new Set(shown.map((s) => s.id));
+    if (selected.some((id) => !ids.has(id))) selected = selected.filter((id) => ids.has(id));
+  });
+
+  /** Ctrl+click and Shift+click select; returns false for a plain click (which listens to the sample). */
+  function selectWith(e: MouseEvent, s: SampleInfo): boolean {
+    const mod = e.ctrlKey || e.metaKey;
+    if (e.shiftKey && anchor) {
+      const ids = shown.map((x) => x.id);
+      const a = ids.indexOf(anchor);
+      const b = ids.indexOf(s.id);
+      if (a >= 0 && b >= 0) {
+        const range = ids.slice(Math.min(a, b), Math.max(a, b) + 1);
+        selected = mod ? [...new Set([...selected, ...range])] : range;
+        return true;
+      }
+    }
+    if (mod || e.shiftKey) {
+      selected = isSelected(s.id) ? selected.filter((id) => id !== s.id) : [...selected, s.id];
+      anchor = s.id;
+      return true;
+    }
+    return false;
+  }
+
+  function onclickSample(e: MouseEvent, s: SampleInfo) {
+    if (selectWith(e, s)) return;
+    selected = [];
+    anchor = s.id;
+    void togglePreview(s.id);
+  }
+
+  function onkeydown(e: KeyboardEvent) {
+    const t = e.target;
+    if (t instanceof HTMLInputElement) return;
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'a') {
+      e.preventDefault();
+      e.stopPropagation();
+      selected = shown.map((s) => s.id);
+    } else if (e.key === 'Escape' && selected.length > 0) {
+      e.stopPropagation();
+      selected = [];
+    } else if ((e.key === 'Delete' || e.key === 'Backspace') && selected.length > 0) {
+      e.preventDefault();
+      e.stopPropagation();
+      const r = (t instanceof HTMLElement ? t : document.body).getBoundingClientRect();
+      menu = { x: Math.min(r.right, window.innerWidth - 280), y: r.top, samples: selectedSamples, confirm: true };
+    }
+  }
+
   // ---------- Right-click menu ----------
 
-  let menu = $state<{ x: number; y: number; sample: SampleInfo; confirm: boolean } | null>(null);
+  let menu = $state<{ x: number; y: number; samples: SampleInfo[]; confirm: boolean } | null>(null);
 
+  /** Right-clicking a selected sample is about the whole selection; any other sample is about itself. */
   function openMenu(e: MouseEvent, sample: SampleInfo) {
     e.preventDefault();
-    menu = { x: e.clientX, y: e.clientY, sample, confirm: false };
+    if (!isSelected(sample.id)) selected = [];
+    menu = { x: e.clientX, y: e.clientY, samples: isSelected(sample.id) ? selectedSamples : [sample], confirm: false };
+  }
+
+  async function deleteSamples(list: SampleInfo[]) {
+    menu = null;
+    selected = [];
+    for (const s of list) await removeSample(s.id);
   }
 
   /** The waveform overview as a filled shape, mirrored around the middle (width 100, height 20). */
@@ -119,7 +190,7 @@
 </script>
 
 <!-- svelte-ignore a11y_no_static_element_interactions (dropping files is a pointer gesture; "Add samples…" is the keyboard way) -->
-<div class="samples" class:dropping {ondragover} {ondragleave} {ondrop}>
+<div class="samples" class:dropping {ondragover} {ondragleave} {ondrop} {onkeydown}>
   <div class="tools">
     <button type="button" class="add" onclick={() => picker?.click()}>
       <svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true">
@@ -137,6 +208,7 @@
       <div
         class="sample"
         class:playing
+        class:selected={isSelected(s.id)}
         role="listitem"
         draggable={renaming !== s.id}
         ondragstart={(e) => dragSample(e, s)}
@@ -160,10 +232,10 @@
           <button
             type="button"
             class="play"
-            title={playing ? 'Stop' : `Listen to ${s.name} (${s.fileName}). Right-click to rename or delete.`}
+            title={playing ? 'Stop' : `Listen to ${s.name} (${s.fileName}). Ctrl+click selects several; right-click to rename or delete.`}
             aria-label={playing ? `Stop ${s.name}` : `Listen to ${s.name}`}
             aria-pressed={playing}
-            onclick={() => void togglePreview(s.id)}
+            onclick={(e) => onclickSample(e, s)}
           >
             <span class="icon" aria-hidden="true">
               {#if playing}
@@ -258,20 +330,24 @@
   <div class="backdrop" role="presentation" onpointerdown={() => (menu = null)} oncontextmenu={(e) => e.preventDefault()}></div>
   <div class="menu" role="menu" use:placeMenu={{ x: m.x, y: m.y }}>
     {#if m.confirm}
-      <div class="menu-caption">Delete “{m.sample.name}” from the library? This cannot be undone.</div>
-      <button
-        type="button"
-        role="menuitem"
-        class="danger"
-        onclick={() => {
-          void removeSample(m.sample.id);
-          menu = null;
-        }}>Delete</button
-      >
+      <div class="menu-caption">
+        {#if m.samples.length === 1}
+          Delete “{m.samples[0]!.name}” from the library? This cannot be undone.
+        {:else}
+          Delete {m.samples.length} samples from the library? This cannot be undone.
+        {/if}
+      </div>
+      <button type="button" role="menuitem" class="danger" onclick={() => void deleteSamples(m.samples)}>
+        {m.samples.length === 1 ? 'Delete' : `Delete ${m.samples.length}`}
+      </button>
       <button type="button" role="menuitem" onclick={() => (menu = null)}>Cancel</button>
     {:else}
-      <button type="button" role="menuitem" onclick={() => startRename(m.sample)}>Rename</button>
-      <button type="button" role="menuitem" class="danger" onclick={() => (menu = { ...m, confirm: true })}>Delete…</button>
+      {#if m.samples.length === 1}
+        <button type="button" role="menuitem" onclick={() => startRename(m.samples[0]!)}>Rename</button>
+      {/if}
+      <button type="button" role="menuitem" class="danger" onclick={() => (menu = { ...m, confirm: true })}>
+        {m.samples.length === 1 ? 'Delete…' : `Delete ${m.samples.length} samples…`}
+      </button>
     {/if}
   </div>
 {/if}
@@ -345,6 +421,10 @@
   .play:hover,
   .sample.playing .play {
     background: var(--surface-control);
+  }
+  .sample.selected .play {
+    background: color-mix(in srgb, var(--border-focus) 16%, var(--surface-control));
+    box-shadow: inset 0 0 0 1px var(--border-focus);
   }
   .icon {
     display: grid;
