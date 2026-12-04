@@ -39,7 +39,7 @@
   const playing = $derived(engineState.playing && (patterned || hasBlocks) ? Math.round(meterValue(module.id, 'pattern')) : -1);
   const status = $derived.by(() => {
     if (owner.free) return { kind: 'free', text: `Free: plays pattern ${bankLetter(bank)}` };
-    if (!hasBlocks) return { kind: 'own', text: `No blocks on the timeline: plays pattern ${bankLetter(playing >= 0 ? playing : bank)}` };
+    if (!hasBlocks) return { kind: 'silent', text: 'Timeline: silent (no blocks). Put the patch in Free to play on its own' };
     if (!engineState.playing) return { kind: 'follows', text: 'Timeline: plays its blocks' };
     if (playing >= 0) return { kind: 'timeline', text: `Timeline: plays pattern ${bankLetter(playing)}` };
     return { kind: 'silent', text: 'Timeline: silent here (no block)' };

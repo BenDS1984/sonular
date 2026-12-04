@@ -88,6 +88,15 @@ describe('project to engine graph', () => {
     expect(engineClips(patch, 'seq1')).toEqual([]);
   });
 
+  it('gives a sequencer without blocks one that never plays, unless the patch is Free', () => {
+    const patch = { clips: [] } as unknown as Patch;
+    const quiet = engineClips(patch, 'seq1');
+    expect(quiet).toHaveLength(1);
+    expect(quiet[0]!.end).toBeLessThanOrEqual(0);
+    patch.free = true;
+    expect(engineClips(patch, 'seq1')).toEqual([]);
+  });
+
   it('puts every patch in one graph, with ids per patch', () => {
     const g = toEnginePatch(project(patch('p1'), patch('p2')), getDef);
     expect(g.nodes.map((n) => n.id)).toEqual(['p1/osc1', 'p1/channel1', 'p2/osc1', 'p2/channel1']);
@@ -143,10 +152,11 @@ describe('graph for exporting', () => {
     const p = patch('p1');
     p.modules.push({ id: 'seq1', type: 'seq', x: 0, y: 0, params: {} });
     const node = (g: ReturnType<typeof toEnginePatch>) => g.nodes.find((n) => n.id === 'p1/seq1')!;
-    expect(node(toEnginePatch(project(p), withSeq)).clips).toEqual([]); // playback: its own pattern
-    const quiet = node(toExportPatch(project(p), withSeq)).clips!;
-    expect(quiet).toHaveLength(1);
-    expect(quiet[0]!.end).toBeLessThanOrEqual(0);
+    for (const graph of [toEnginePatch(project(p), withSeq), toExportPatch(project(p), withSeq)]) {
+      const quiet = node(graph).clips!;
+      expect(quiet).toHaveLength(1);
+      expect(quiet[0]!.end).toBeLessThanOrEqual(0);
+    }
   });
 });
 

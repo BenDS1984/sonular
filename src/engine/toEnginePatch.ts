@@ -136,7 +136,7 @@ export function toEnginePatch(project: Project, getDef: DefinitionLookup): Engin
 /**
  * The graph for exporting: as for playback, but only what plays from the timeline is heard. Free
  * patches (which ignore the timeline) are switched off, like muted ones, and a sequencer without
- * blocks (which would play its pattern on its own) stays quiet.
+ * blocks stays quiet.
  */
 export function toExportPatch(project: Project, getDef: DefinitionLookup): EnginePatch {
   const graph = toEnginePatch(project, getDef);
@@ -144,25 +144,25 @@ export function toExportPatch(project: Project, getDef: DefinitionLookup): Engin
   for (const node of graph.nodes) {
     const patchId = node.id.slice(0, node.id.indexOf('/'));
     if (node.active !== undefined && free.has(patchId)) node.active = false;
-    // One block before the song starts: the sequencer follows its blocks, and plays nothing.
-    if (node.clips && node.clips.length === 0) node.clips = [QUIET_BLOCK];
   }
   return graph;
 }
 
-/** A block that never plays (it ends before the song begins). */
+/** A block that never plays (it ends before the song begins): a sequencer that follows the timeline but has no blocks. */
 const QUIET_BLOCK: EngineClip = { start: -2, end: -1, bank: 0 };
 
 /**
  * A module's timeline blocks as the engine takes them, sorted by start. None for a Free patch: its
- * sequencers then play the pattern chosen on the module.
+ * sequencers then play the pattern chosen on the module. A patch that follows the timeline gives a
+ * sequencer without blocks one that never plays, so it stays silent instead of running on its own.
  */
 export function engineClips(patch: Patch, moduleId: string): EngineClip[] {
   if (patch.free) return [];
-  return patch.clips
+  const clips = patch.clips
     .filter((c) => c.module === moduleId)
     .map((c) => ({ start: c.start, end: c.start + c.length, bank: c.bank }))
     .sort((a, b) => a.start - b.start);
+  return clips.length > 0 ? clips : [QUIET_BLOCK];
 }
 
 /**
