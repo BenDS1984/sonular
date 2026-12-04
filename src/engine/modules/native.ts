@@ -7,6 +7,7 @@ import { Clock } from './Clock';
 import { CvMix } from './CvMix';
 import { Delay } from './Delay';
 import { Envelope } from './Envelope';
+import { Euclid } from './Euclid';
 import { Lfo } from './Lfo';
 import { Noise } from './Noise';
 import { Recorder } from './Recorder';
@@ -23,6 +24,8 @@ export const NATIVE_MODULES: Readonly<Record<string, ModuleFactory>> = {
   'native:cvmix': (sr) => new CvMix(sr),
   'native:delay': (sr) => new Delay(sr),
   'native:envelope': (sr) => new Envelope(sr),
+  'native:euclid': () => new Euclid(),
+  'native:euclidmini': () => new Euclid(1),
   'native:lfo': (sr) => new Lfo(sr),
   'native:noise': (sr) => new Noise(sr),
   'native:sampler': (sr) => new Sampler(sr),

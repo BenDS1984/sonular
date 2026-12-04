@@ -5,6 +5,7 @@ import { channel } from './channel/definition';
 import { clock } from './clock/definition';
 import { delay } from './delay/definition';
 import { envelope } from './envelope/definition';
+import { euclid, euclidMini } from './euclid/definition';
 import { filter } from './filter/definition';
 import { lfo } from './lfo/definition';
 import { mixer } from './mixer/definition';
@@ -21,7 +22,7 @@ import { vca } from './vca/definition';
 import { wavetable } from './wavetable/definition';
 import type { ModuleDefinition } from './types';
 
-export const MODULES: readonly ModuleDefinition[] = [oscillator, wavetable, noise, sampler, clock, sequencer, envelope, vca, lfo, filter, mixer, delay, reverb, channel, recorder, scope, spectrum, cvmix];
+export const MODULES: readonly ModuleDefinition[] = [oscillator, wavetable, noise, sampler, clock, sequencer, euclid, euclidMini, envelope, vca, lfo, filter, mixer, delay, reverb, channel, recorder, scope, spectrum, cvmix];
 
 const byType = new Map(MODULES.map((d) => [d.type, d]));
 
