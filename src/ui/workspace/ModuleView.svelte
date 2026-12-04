@@ -3,6 +3,7 @@
   and reports where its jacks are so cables can attach to them.
 -->
 <script lang="ts">
+  import { untrack } from 'svelte';
   import ModulePanel from '../components/ModulePanel.svelte';
   import Port from '../components/Port.svelte';
   import { getDefinition } from '../../modules/registry';
@@ -50,6 +51,13 @@
   $effect(() => {
     if (!root) return;
     return observeSize(root, measure);
+  });
+
+  // Opening another patch can keep a module's element as it was (same id, same size): then no size change is
+  // reported, but the measurements were cleared. A new module object means: measure again.
+  $effect(() => {
+    void module;
+    if (root) untrack(measure);
   });
 
   function onheaderpointerdown(e: PointerEvent) {
