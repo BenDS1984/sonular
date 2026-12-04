@@ -6,7 +6,8 @@
   - Ctrl+click adds a sample to the selection or takes it out, Shift+click selects a range, Ctrl+A
     selects all shown; Delete (or right-click) removes the selected ones after a question, Escape
     clears the selection
-  - right-click a sample to rename or delete it
+  - right-click a sample to rename or delete it; the broom in the footer removes the samples this
+    project does not use (no sampler and no audio clip plays them)
   - drag a sample onto an audio track on the timeline
   The library stays when the app is closed; it is not part of a project.
 -->
@@ -27,6 +28,8 @@
   import type { SampleInfo } from '../../platform/sampleStore';
   import { prefs } from '../prefs.svelte';
   import { sampleDrag } from './browserPanel.svelte';
+  import { usedSamples } from '../../patch/audioTracks';
+  import { project } from '../../patch/patch.svelte';
 
   void loadLibrary();
   onDestroy(stopPreview);
@@ -165,7 +168,19 @@
 
   // ---------- Right-click menu ----------
 
-  let menu = $state<{ x: number; y: number; samples: SampleInfo[]; confirm: boolean } | null>(null);
+  let menu = $state<{ x: number; y: number; samples: SampleInfo[]; confirm: boolean; unused?: boolean } | null>(null);
+
+  /** The library samples that nothing in this project plays: no module has them chosen and no audio clip uses them. */
+  const unusedSamples = $derived.by(() => {
+    const used = usedSamples(project);
+    for (const p of project.patches) for (const m of p.modules) if (m.sample) used.add(m.sample);
+    return library.samples.filter((s) => !used.has(s.hash));
+  });
+
+  function askRemoveUnused(e: MouseEvent) {
+    const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
+    menu = { x: r.left, y: r.top, samples: unusedSamples, confirm: true, unused: true };
+  }
 
   /** Right-clicking a selected sample is about the whole selection; any other sample is about itself. */
   function openMenu(e: MouseEvent, sample: SampleInfo) {
@@ -286,6 +301,20 @@
     <button
       type="button"
       class="speaker"
+      title={unusedSamples.length > 0
+        ? `Remove the ${unusedSamples.length} sample${unusedSamples.length === 1 ? '' : 's'} this project does not use…`
+        : 'Every sample is used by this project'}
+      aria-label="Remove unused samples"
+      disabled={unusedSamples.length === 0}
+      onclick={askRemoveUnused}
+    >
+      <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">
+        <path d="M3 4.5h10M6.5 4.5V3h3v1.5M4.5 4.5l.6 8h5.8l.6-8M7 7v3.5M9 7v3.5" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round" />
+      </svg>
+    </button>
+    <button
+      type="button"
+      class="speaker"
       title={prefs.sampleMuted ? 'Unmute listening' : 'Mute listening'}
       aria-label={prefs.sampleMuted ? 'Unmute listening' : 'Mute listening'}
       aria-pressed={prefs.sampleMuted}
@@ -331,14 +360,17 @@
   <div class="menu" role="menu" use:placeMenu={{ x: m.x, y: m.y }}>
     {#if m.confirm}
       <div class="menu-caption">
-        {#if m.samples.length === 1}
+        {#if m.unused}
+          Remove {m.samples.length} sample{m.samples.length === 1 ? '' : 's'} this project does not use from the
+          library? Project files you saved keep their own copies. This cannot be undone.
+        {:else if m.samples.length === 1}
           Delete “{m.samples[0]!.name}” from the library? This cannot be undone.
         {:else}
           Delete {m.samples.length} samples from the library? This cannot be undone.
         {/if}
       </div>
       <button type="button" role="menuitem" class="danger" onclick={() => void deleteSamples(m.samples)}>
-        {m.samples.length === 1 ? 'Delete' : `Delete ${m.samples.length}`}
+        {m.unused ? `Remove ${m.samples.length}` : m.samples.length === 1 ? 'Delete' : `Delete ${m.samples.length}`}
       </button>
       <button type="button" role="menuitem" onclick={() => (menu = null)}>Cancel</button>
     {:else}
@@ -517,7 +549,11 @@
     color: var(--text-secondary);
     cursor: pointer;
   }
-  .speaker:hover {
+  .speaker:disabled {
+    opacity: 0.35;
+    cursor: default;
+  }
+  .speaker:hover:not(:disabled) {
     background: var(--surface-control);
     color: var(--text-strong);
   }
