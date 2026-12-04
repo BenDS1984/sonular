@@ -36,6 +36,7 @@
   --violet-500: #9a90f2;
   --violet-900: #2c2850;
   --green-500: #5fd18f;
+  --blue-500: #5aa9f5;
   --yellow-500: #f2d04e;
   --red-500: #f2584f;
   --red-900: #4a1c19;
@@ -84,8 +85,8 @@
   --signal-pitch: var(--violet-500);
   --signal-pitch-soft: var(--violet-300);
   --signal-pitch-bg: var(--violet-900);
-  /* Automation: lanes on the timeline and the ring on automated knobs */
-  --automation: var(--green-500);
+  /* Automation: the ring on automated knobs. Blue, so it never reads as the teal modulation arc. */
+  --automation: var(--blue-500);
 
   /* Module families: the header colour of every module, by category. Muted on purpose so
      cables and jacks (the signal colours) stay the brightest things on the canvas. */
