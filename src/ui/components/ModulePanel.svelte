@@ -7,6 +7,7 @@
   import type { SignalType } from '../signals';
   import type { ModuleDefinition } from '../../modules/types';
   import EditableName from './EditableName.svelte';
+  import { observeSize } from '../sharedResize';
 
   interface Props {
     title: string;
@@ -69,10 +70,8 @@
       minHeight = Math.ceil(natural / GRID) * GRID;
       topSpace = Math.floor((minHeight - natural) / 2);
     };
-    const observer = new ResizeObserver(measure);
-    for (const el of [header, content, footer]) if (el) observer.observe(el);
-    measure();
-    return () => observer.disconnect();
+    const stops = [header, content, footer].flatMap((el) => (el ? [observeSize(el, measure)] : []));
+    return () => stops.forEach((stop) => stop());
   });
 </script>
 

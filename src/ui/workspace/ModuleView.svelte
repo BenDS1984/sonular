@@ -16,6 +16,7 @@
   import { startAutoPan } from './autoPan';
   import { moduleMenu } from './menuState.svelte';
   import { flash } from '../focus.svelte';
+  import { observeSize } from '../sharedResize';
 
   interface Props {
     module: ModuleInstance;
@@ -48,10 +49,7 @@
 
   $effect(() => {
     if (!root) return;
-    measure();
-    const ro = new ResizeObserver(() => measure());
-    ro.observe(root);
-    return () => ro.disconnect();
+    return observeSize(root, measure);
   });
 
   function onheaderpointerdown(e: PointerEvent) {
