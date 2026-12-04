@@ -35,6 +35,11 @@ export function audiblePatches(project: Project): Set<string> {
   return heard;
 }
 
+/** A patch is watched when it is heard or on screen: only then do its always-rendering modules run. */
+function watched(project: Project, heard: Set<string>, patchId: string): boolean {
+  return heard.has(patchId) || patchId === project.activePatch;
+}
+
 export function toEnginePatch(project: Project, getDef: DefinitionLookup): EnginePatch {
   const heard = audiblePatches(project);
   const nodes: EnginePatch['nodes'] = [];
@@ -47,6 +52,7 @@ export function toEnginePatch(project: Project, getDef: DefinitionLookup): Engin
       defs.set(m.id, def);
       const node: EnginePatch['nodes'][number] = { id: nodeIdOf(patch.id, m.id), kind: def.engine, params: { ...m.params }, ...(m.sample ? { sample: m.sample } : {}) };
       if (m.type === CHANNEL_TYPE) node.active = heard.has(patch.id);
+      if (!watched(project, heard, patch.id)) node.observed = false;
       nodes.push(node);
     }
     for (const c of patch.cables) {
@@ -65,13 +71,14 @@ export function toEnginePatch(project: Project, getDef: DefinitionLookup): Engin
   return { nodes, connections };
 }
 
-/** A string that changes only when modules, cables or chosen samples change (not when parameters move). */
+/** A string that changes only when modules, cables, chosen samples or the watched patches change (not when parameters move). */
 export function structureKey(project: Project): string {
+  const heard = audiblePatches(project);
   return project.patches
     .map((patch) => {
       const mods = patch.modules.map((m) => `${m.id}/${m.type}/${m.sample ?? ''}`).join(',');
       const cables = patch.cables.map((c) => `${c.from.module}.${c.from.port}>${c.to.module}.${c.to.port}`).join(',');
-      return `${patch.id}:${mods}|${cables}`;
+      return `${patch.id}${watched(project, heard, patch.id) ? '' : '!'}:${mods}|${cables}`;
     })
     .join(';');
 }

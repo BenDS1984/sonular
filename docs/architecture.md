@@ -54,6 +54,11 @@ so a desktop build could swap them out.
 - Mute/solo switch a Channel off: it fades out over 20 ms, then it and everything that only feeds
   it stop rendering (no CPU). Modules that keep time (Clock, Sequencer) keep running so the patch
   is still in step when it comes back; the rest restarts from a clean state.
+- Modules that always render for their panel (VCA, Sampler, Recorder, Scope, Spectrum, Sequencer)
+  only do so in a patch that is watched: heard, or the one on screen (`PatchNode.observed`). In
+  another patch they and what only feeds them are left out, so a muted patch in the background
+  costs almost nothing. Changing which patch is on screen or heard sends the graph again (nodes
+  keep their state).
 - The master level glides like a knob (each sample moves a fixed share of the way, about 23 ms),
   so a dragged master fader never crackles; a fixed-length ramp per fader message did, on pure
   tones.
@@ -120,24 +125,21 @@ two different allpass chains: always equally loud, steady, still wide. 16.9 → 
 The browser figures include the engine's fixed overhead and the meter's coarse timer, so they
 are higher than the Node sums; they confirm that a reverb is cheap enough to use freely.
 
-### Whole projects (several patches at once), 2026-11-19
+### Whole projects (several patches at once), 2026-12-04
 
-`npm run bench` also plays copies of the Welcome! patch (Clock, Sequencer, Oscillator, Envelope,
-Reverb, Mixer, Channel) through the full engine:
+`npm run bench` plays copies of the Welcome! patch (21 modules, with samples, VCAs, scopes and
+a spectrum) through the full engine:
 
 | Project | µs per block | Share of one core |
 |---|---|---|
-| 1 patch | 37.9 | 1.4 % |
-| 4 patches | 165.9 | 6.2 % |
-| 8 patches | 324.3 | 12.2 % |
-| 8 patches, 7 muted | 50.7 | 1.9 % |
+| 1 patch | 98.8 | 3.7 % |
+| 4 patches | 390.3 | 14.6 % |
+| 8 patches | 833.3 | 31.3 % |
+| 8 patches, 7 muted | 139.2 | 5.2 % |
 
-- The cost grows in a straight line with the number of patches: the engine adds nothing per
-  patch beyond the modules themselves.
-- A muted patch costs almost nothing: only its Clock and Sequencer keep running (to stay in
-  step), about 2 µs per block.
-- In the browser (development server, master level at zero, CPU meter over 10 s), the same 8
-  patches read **16 %** median and **17 %** peak.
+- The cost grows in a straight line with the number of patches.
+- A muted patch that is not on screen costs only its Clock and Sequencer. Before the observers
+  were limited to watched patches, 8 patches with 7 muted cost 34 %, the same as all 8 playing.
 
 ## Planned improvements
 

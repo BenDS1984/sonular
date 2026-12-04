@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { ModuleDefinition } from '../modules/types';
 import type { Patch, Project } from '../patch/types';
-import { audiblePatches, toEnginePatch } from './toEnginePatch';
+import { audiblePatches, structureKey, toEnginePatch } from './toEnginePatch';
 
 const def = (type: string, inputs: string[], outputs: string[]): ModuleDefinition => ({
   type,
@@ -51,5 +51,25 @@ describe('project to engine graph', () => {
     expect(heard(patch('p1', 0, 1), patch('p2'), patch('p3', 0, 1))).toEqual(['p1', 'p3']);
     expect(heard(patch('p1', 1, 1), patch('p2'))).toEqual([]);
     expect(toEnginePatch(project(patch('p1'), patch('p2', 1)), getDef).nodes.find((n) => n.id === 'p2/channel1')!.active).toBe(false);
+  });
+
+  it('only watches the patches that are heard or on screen', () => {
+    const proj = project(patch('p1'), patch('p2', 1), patch('p3'));
+    proj.activePatch = 'p2'; // p2 is muted but on screen
+    const observed = (p: Project) => Object.fromEntries(toEnginePatch(p, getDef).nodes.filter((n) => n.id.endsWith('/osc1')).map((n) => [n.id.split('/')[0], n.observed !== false]));
+    expect(observed(proj)).toEqual({ p1: true, p2: true, p3: true });
+    proj.patches[2]!.modules[1]!.params['mute'] = 1; // p3 muted and not on screen
+    expect(observed(proj)).toEqual({ p1: true, p2: true, p3: false });
+    proj.activePatch = 'p1'; // now p2 is neither
+    expect(observed(proj)).toEqual({ p1: true, p2: false, p3: false });
+  });
+
+  it('changes the structure key when a patch stops or starts being watched', () => {
+    const proj = project(patch('p1'), patch('p2'));
+    const before = structureKey(proj);
+    proj.patches[1]!.modules[1]!.params['mute'] = 1;
+    expect(structureKey(proj)).not.toBe(before);
+    proj.activePatch = 'p2';
+    expect(structureKey(proj)).toBe(before);
   });
 });

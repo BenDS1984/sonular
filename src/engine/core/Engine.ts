@@ -73,6 +73,8 @@ interface Node {
   /** Sample modules: the hash of the sample chosen for the node, and the data last handed to it. */
   sampleRef?: string;
   sampleGiven?: SampleData | null;
+  /** Whether an observer (scope, VCA, ...) is rendered for its panel; see PatchNode.observed. */
+  observed: boolean;
   /** In the current processing order (reaches a sink that is heard, an observer or keeps time). */
   inOrder: boolean;
   /** Sinks: current and target level on the master bus (0 or 1), faded per sample. */
@@ -178,6 +180,7 @@ export class Engine {
       } else if (node.isSink && desc.active !== undefined) {
         this.applySinkActive(node, desc.active);
       }
+      node.observed = desc.observed !== false;
       if (desc.params) {
         for (const [name, value] of Object.entries(desc.params)) node.module.setParam(name, value);
       }
@@ -379,6 +382,7 @@ export class Engine {
       asleep: false,
       isSink: isSink(module),
       rendered: false,
+      observed: true,
       inOrder: false,
       sinkGain: 1,
       sinkTarget: 1,
@@ -415,7 +419,7 @@ export class Engine {
       }
     }
     for (const node of this.nodes.values()) {
-      if (node.module.isObserver || node.module.keepsTime) visit(node);
+      if ((node.module.isObserver && node.observed) || node.module.keepsTime) visit(node);
     }
 
     for (const node of this.nodes.values()) {

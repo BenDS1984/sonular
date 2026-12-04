@@ -382,3 +382,61 @@ describe('Engine: mixer channels (sinks switched on and off) and master level', 
     expect(blocks(1).L[0]).toBeCloseTo(0.375, 5); // after Play: straight at the level
   });
 });
+
+describe('Engine: observers of unwatched patches', () => {
+  /** Always renders for its panel, like a VCA or a scope; counts its process calls. */
+  class Watcher implements DspModule {
+    readonly numInputs = 1;
+    readonly numOutputs = 1;
+    readonly tailSeconds = 0;
+    readonly isObserver = true;
+    calls = 0;
+    setParam() {}
+    process(inp: readonly Float32Array[], _s: readonly boolean[], out: readonly Float32Array[], n: number) {
+      this.calls++;
+      out[0]!.set(inp[0]!.subarray(0, n));
+    }
+    reset() {}
+  }
+  const patch = (observed?: boolean): EnginePatch => ({
+    nodes: [
+      { id: 'src', kind: 'const', params: { value: 0.5 } },
+      { id: 'watch', kind: 'watcher', ...(observed === undefined ? {} : { observed }) },
+    ],
+    connections: [wire('src', 'watch')],
+  });
+  const build = (p: EnginePatch) => {
+    const engine = new Engine(SR, { const: () => new Const(), watcher: () => new Watcher() });
+    engine.setPatch(p);
+    const nodes = (engine as unknown as { nodes: Map<string, { module: DspModule }> }).nodes;
+    const L = new Float32Array(BLOCK_SIZE);
+    const R = new Float32Array(BLOCK_SIZE);
+    return { engine, watcher: nodes.get('watch')!.module as Watcher, source: nodes.get('src')!.module as Const, render: () => engine.renderBlock(L, R, BLOCK_SIZE) };
+  };
+
+  it('renders an observer, and what feeds it, by default', () => {
+    const { watcher, source, render } = build(patch());
+    render();
+    expect(watcher.calls).toBe(1);
+    expect(source.calls).toBe(1);
+  });
+
+  it('leaves an unobserved observer, and what only feeds it, out of the processing', () => {
+    const { watcher, source, render } = build(patch(false));
+    render();
+    render();
+    expect(watcher.calls).toBe(0);
+    expect(source.calls).toBe(0);
+  });
+
+  it('starts rendering it again when it is observed again, without losing the nodes', () => {
+    const { engine, watcher, render } = build(patch(false));
+    render();
+    engine.setPatch(patch(true));
+    render();
+    expect(watcher.calls).toBe(1);
+    engine.setPatch(patch(false));
+    render();
+    expect(watcher.calls).toBe(1);
+  });
+});

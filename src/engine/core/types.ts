@@ -116,6 +116,12 @@ export interface PatchNode {
    * that only feeds it stops rendering (a muted or un-soloed mixer channel).
    */
   active?: boolean;
+  /**
+   * Whether this module is rendered because it is watched (default true). Modules that always
+   * render for their panel (isObserver) are left out when this is false: a patch that is neither
+   * heard nor on screen then costs nothing. Modules that keep time are not affected.
+   */
+  observed?: boolean;
 }
 
 export interface PatchEndpoint {
