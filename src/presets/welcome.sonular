@@ -1,7 +1,7 @@
 {
   "format": "sonular-project",
   "version": 5,
-  "savedAt": "2026-12-04T10:00:22.505Z",
+  "savedAt": "2026-12-04T10:28:10.654Z",
   "project": {
     "name": "Welcome!",
     "tempo": 132,
@@ -1162,7 +1162,7 @@
             "x": 670,
             "y": 380,
             "params": {
-              "gain1": 1.3360000610351566,
+              "gain1": 1.28,
               "pan1": 0,
               "mute1": 0,
               "solo1": 0,
@@ -1590,14 +1590,14 @@
           {
             "id": "mixer2",
             "type": "mixer",
-            "x": 100,
-            "y": 790,
+            "x": 670,
+            "y": 670,
             "params": {
               "gain1": 0.8879995727539068,
               "pan1": 0,
               "mute1": 0,
               "solo1": 0,
-              "gain2": 0.528000793457031,
+              "gain2": 0.44800079345703103,
               "pan2": 0,
               "mute2": 0,
               "solo2": 0,
@@ -1842,7 +1842,7 @@
             }
           },
           {
-            "id": "c16",
+            "id": "c14",
             "from": {
               "module": "sequencer2",
               "port": "mod"
@@ -1853,7 +1853,7 @@
             }
           },
           {
-            "id": "c17",
+            "id": "c15",
             "from": {
               "module": "cvmix1",
               "port": "mix"
@@ -1864,7 +1864,7 @@
             }
           },
           {
-            "id": "c18",
+            "id": "c16",
             "from": {
               "module": "sampler4",
               "port": "outL"
@@ -1875,7 +1875,7 @@
             }
           },
           {
-            "id": "c19",
+            "id": "c17",
             "from": {
               "module": "sampler4",
               "port": "outR"
@@ -1886,7 +1886,7 @@
             }
           },
           {
-            "id": "c20",
+            "id": "c18",
             "from": {
               "module": "sampler2",
               "port": "outL"
@@ -1897,7 +1897,7 @@
             }
           },
           {
-            "id": "c21",
+            "id": "c19",
             "from": {
               "module": "sampler2",
               "port": "outR"
@@ -1908,7 +1908,7 @@
             }
           },
           {
-            "id": "c22",
+            "id": "c20",
             "from": {
               "module": "delay1",
               "port": "outL"
@@ -1919,7 +1919,7 @@
             }
           },
           {
-            "id": "c23",
+            "id": "c21",
             "from": {
               "module": "delay1",
               "port": "outR"
@@ -1930,7 +1930,7 @@
             }
           },
           {
-            "id": "c24",
+            "id": "c22",
             "from": {
               "module": "sampler3",
               "port": "outL"
@@ -1941,7 +1941,7 @@
             }
           },
           {
-            "id": "c25",
+            "id": "c23",
             "from": {
               "module": "sampler3",
               "port": "outR"
@@ -1952,7 +1952,7 @@
             }
           },
           {
-            "id": "c26",
+            "id": "c24",
             "from": {
               "module": "reverb1",
               "port": "outL"
@@ -1963,7 +1963,7 @@
             }
           },
           {
-            "id": "c27",
+            "id": "c25",
             "from": {
               "module": "reverb1",
               "port": "outR"
@@ -1974,7 +1974,7 @@
             }
           },
           {
-            "id": "c28",
+            "id": "c26",
             "from": {
               "module": "sequencer4",
               "port": "pitch"
@@ -1985,7 +1985,7 @@
             }
           },
           {
-            "id": "c29",
+            "id": "c27",
             "from": {
               "module": "sequencer5",
               "port": "gate"
@@ -1996,7 +1996,7 @@
             }
           },
           {
-            "id": "c30",
+            "id": "c28",
             "from": {
               "module": "envelope1",
               "port": "env"
@@ -2007,7 +2007,7 @@
             }
           },
           {
-            "id": "c14",
+            "id": "c29",
             "from": {
               "module": "mixer1",
               "port": "outL"
@@ -2018,7 +2018,7 @@
             }
           },
           {
-            "id": "c15",
+            "id": "c30",
             "from": {
               "module": "mixer1",
               "port": "outR"
@@ -2029,7 +2029,7 @@
             }
           },
           {
-            "id": "c37",
+            "id": "c31",
             "from": {
               "module": "mixer2",
               "port": "outL"
@@ -2040,7 +2040,7 @@
             }
           },
           {
-            "id": "c38",
+            "id": "c32",
             "from": {
               "module": "mixer2",
               "port": "outR"
@@ -2051,7 +2051,7 @@
             }
           },
           {
-            "id": "c39",
+            "id": "c33",
             "from": {
               "module": "clock1",
               "port": "out2"
@@ -2062,7 +2062,7 @@
             }
           },
           {
-            "id": "c31",
+            "id": "c34",
             "from": {
               "module": "sequencer5",
               "port": "pitch"
@@ -2073,7 +2073,7 @@
             }
           },
           {
-            "id": "c32",
+            "id": "c35",
             "from": {
               "module": "osc1",
               "port": "out"
@@ -2084,7 +2084,7 @@
             }
           },
           {
-            "id": "c33",
+            "id": "c36",
             "from": {
               "module": "osc2",
               "port": "out"
@@ -2095,7 +2095,7 @@
             }
           },
           {
-            "id": "c34",
+            "id": "c37",
             "from": {
               "module": "osc1",
               "port": "out"
@@ -2106,7 +2106,7 @@
             }
           },
           {
-            "id": "c41",
+            "id": "c38",
             "from": {
               "module": "sequencer5",
               "port": "gate"
@@ -2117,7 +2117,7 @@
             }
           },
           {
-            "id": "c42",
+            "id": "c39",
             "from": {
               "module": "envelope2",
               "port": "env"
@@ -2128,7 +2128,7 @@
             }
           },
           {
-            "id": "c35",
+            "id": "c40",
             "from": {
               "module": "reverb2",
               "port": "outL"
@@ -2139,7 +2139,7 @@
             }
           },
           {
-            "id": "c36",
+            "id": "c41",
             "from": {
               "module": "reverb2",
               "port": "outR"
@@ -2150,7 +2150,7 @@
             }
           },
           {
-            "id": "c43",
+            "id": "c42",
             "from": {
               "module": "filter1",
               "port": "outL"
@@ -2161,7 +2161,7 @@
             }
           },
           {
-            "id": "c44",
+            "id": "c43",
             "from": {
               "module": "filter1",
               "port": "outR"
@@ -2172,7 +2172,7 @@
             }
           },
           {
-            "id": "c40",
+            "id": "c44",
             "from": {
               "module": "vca1",
               "port": "out"
@@ -2217,8 +2217,8 @@
           }
         ],
         "view": {
-          "x": 1217.4320115233336,
-          "y": 241.85999771829756,
+          "x": -38.200042724609546,
+          "y": -320.3999176025391,
           "zoom": 1
         },
         "clips": [],

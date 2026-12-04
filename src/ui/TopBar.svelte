@@ -112,15 +112,21 @@
       return;
     }
 
-    // Space toggles playback unless the user is typing or operating a focused control.
-    if (e.code !== 'Space' || e.repeat) return;
-    if (typing || el instanceof HTMLButtonElement) return;
+    // Space only toggles playback, also when a button has focus (it must not press that button too).
+    if (e.code !== 'Space' || typing) return;
     e.preventDefault();
-    void togglePlay();
+    if (!e.repeat) void togglePlay();
+  }
+
+  /** Some browsers press a focused button when Space is released; that belongs to playback only. */
+  function onkeyup(e: KeyboardEvent) {
+    const el = document.activeElement;
+    const typing = el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement || el instanceof HTMLSelectElement;
+    if (e.code === 'Space' && !typing) e.preventDefault();
   }
 </script>
 
-<svelte:window {onkeydown} />
+<svelte:window {onkeydown} {onkeyup} />
 
 <header class="topbar">
   <IconButton
