@@ -217,13 +217,13 @@ describe.skipIf(import.meta.env.MODE !== 'bench')('CPU cost per module', () => {
       return `${name.padEnd(20)} ${(ms * 1000).toFixed(1).padStart(7)} µs/block  ${pct.toFixed(2).padStart(6)} % of one core  ~${Math.floor(100 / pct)} fit`;
     });
     console.log(['', `One block = ${BLOCK_MS.toFixed(2)} ms of audio at 48 kHz`, ...rows, ''].join('\n'));
-  });
+  }, 120_000);
 });
 
 /** The engine with every module kind, as the audio worklet builds it. */
 function projectEngine(): Engine {
   const factories: Record<string, ModuleFactory> = { master: () => new Master(), ...NATIVE_MODULES };
-  for (const name of ['osc', 'mixer', 'reverb', 'channel']) {
+  for (const name of ['osc', 'filter', 'mixer', 'reverb', 'channel']) {
     const path = (ext: string) => fileURLToPath(new URL(`./generated/${name}.${ext}`, import.meta.url));
     const module = new WebAssembly.Module(readFileSync(path('wasm')));
     const meta = JSON.parse(readFileSync(path('json'), 'utf8')) as FaustMeta;
@@ -279,6 +279,6 @@ describe.skipIf(import.meta.env.MODE !== 'bench')('CPU cost of whole projects', 
       const pct = (ms / BLOCK_MS) * 100;
       return `${name.padEnd(20)} ${(ms * 1000).toFixed(1).padStart(7)} µs/block  ${pct.toFixed(2).padStart(6)} % of one core`;
     });
-    console.log(['', 'Welcome! patch: Clock, Sequencer, Oscillator, Envelope, Reverb, Mixer, Channel', ...rows, ''].join('\n'));
+    console.log(['', 'Welcome! patch (21 modules)', ...rows, ''].join('\n'));
   }, 120_000);
 });
