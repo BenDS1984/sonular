@@ -43,6 +43,7 @@ const snapshot = (): string =>
       groups: p.groups,
       clips: p.clips,
       lanes: p.lanes,
+      free: p.free,
     })),
   });
 
