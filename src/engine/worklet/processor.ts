@@ -53,6 +53,7 @@ class SonularProcessor extends AudioWorkletProcessor {
     limiterGain: 1,
     stalls: 0,
     longestStallMs: 0,
+    running: false,
     processed: 0,
     sleeping: 0,
     unreachable: 0,
@@ -233,6 +234,7 @@ class SonularProcessor extends AudioWorkletProcessor {
     st.stalls = this.stalls.count;
     st.longestStallMs = this.stalls.longestMs;
     st.faulted = meters.faulted;
+    st.running = this.running;
     st.processed = engine.stats.processed;
     st.sleeping = engine.stats.sleeping;
     st.unreachable = engine.stats.unreachable;

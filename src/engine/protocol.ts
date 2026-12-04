@@ -58,6 +58,8 @@ export interface EngineStats {
   /** The longest of those, in ms (0: none). */
   longestStallMs: number;
   faulted: boolean;
+  /** Whether the engine is rendering for Play (false while idle, or fading out after Stop). */
+  running: boolean;
   processed: number;
   sleeping: number;
   unreachable: number;
