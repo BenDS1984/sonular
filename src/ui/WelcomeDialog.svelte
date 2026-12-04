@@ -116,9 +116,10 @@
   }
   .dialog {
     position: fixed;
-    left: 50%;
-    top: 50%;
-    transform: translate(-50%, -50%);
+    /* Centred by layout, not by a transform: a scrolling box that is moved with a transform left a ghost of its bottom edge in Brave. */
+    inset: 0;
+    margin: auto;
+    height: fit-content;
     z-index: 290001;
     width: min(580px, calc(100vw - 32px));
     max-height: calc(100vh - 32px);
