@@ -5,13 +5,13 @@
   in the pattern's tint.
   - row: drag on an empty part to draw a block, double-click to add a one-bar block; a new block
     plays the pattern chosen on the sequencer
-  - block: click to select it, drag to move, drag its edges to resize; keys A–H choose its
+  - block: click to select it, drag to move (it jumps over other blocks to the nearest free place), drag its edges to resize; keys A–H choose its
     pattern, Delete removes it, Ctrl+D copies it to the next free place; right-click for a menu
   - ruler: click or drag to place the playhead (Play starts there; while playing it jumps)
   - the strip above the numbers holds the loop: drag it to move, drag its edges to resize, drag
     on an empty part to draw a new one, double-click it to switch it on or off
   - the End flag marks the end of the song; drag it to change the length
-  - Ctrl + mouse wheel zooms around the pointer; the wheel scrolls (Shift: sideways)
+  - the − and + buttons zoom around the playhead; Ctrl + mouse wheel zooms around the pointer; the wheel scrolls (Shift: sideways)
   Dragging snaps to the grid (bar, beat or sixteenth, depending on the zoom); hold Alt to place
   freely on sixteenths.
 -->
@@ -25,6 +25,7 @@
     BEATS_PER_BAR,
     duplicateClip,
     freeRange,
+    nearestFreeStart,
     clampBank,
     hasBanks,
     MAX_BEATS,
@@ -171,6 +172,25 @@
     requestAnimationFrame(() => {
       if (!body) return;
       body.scrollLeft = z.scrollLeft;
+      onscroll();
+    });
+  }
+
+  /**
+   * The zoom buttons zoom around the playhead: it keeps its place on screen, or, when it is out
+   * of view, ends up in the middle.
+   */
+  function zoomAtPlayhead(factor: number) {
+    const x = shownBeat * timelineView.ppb - timelineView.scrollLeft;
+    if (x >= 0 && x <= viewW) {
+      zoomTo(factor, x);
+      return;
+    }
+    const z = zoomAround(timelineView.ppb, timelineView.scrollLeft, 0, factor);
+    timelineView.ppb = z.ppb;
+    requestAnimationFrame(() => {
+      if (!body) return;
+      body.scrollLeft = Math.max(0, shownBeat * z.ppb - viewW / 2);
       onscroll();
     });
   }
@@ -350,7 +370,7 @@
   // ---------- Blocks ----------
   type BlockDrag =
     | { kind: 'draw'; patch: Patch; module: string; anchor: number; start: number; end: number; lo: number; hi: number }
-    | { kind: 'move'; patch: Patch; clip: Clip; grab: number; lo: number; hi: number }
+    | { kind: 'move'; patch: Patch; clip: Clip; grab: number }
     | { kind: 'resize-start' | 'resize-end'; patch: Patch; clip: Clip; lo: number; hi: number };
   let blockDrag: BlockDrag | null = $state(null);
   /** Whether the pointer moved since the press (a plain click draws nothing). */
@@ -440,7 +460,7 @@
     const edge = (e.target as HTMLElement).dataset['edge'];
     const { lo, hi } = freeRange(patch, clip.module, clip.start, clip.id);
     if (edge === 'start' || edge === 'end') blockDrag = { kind: edge === 'start' ? 'resize-start' : 'resize-end', patch, clip, lo, hi };
-    else blockDrag = { kind: 'move', patch, clip, grab: bodyBeat(e) - clip.start, lo, hi };
+    else blockDrag = { kind: 'move', patch, clip, grab: bodyBeat(e) - clip.start };
     startBlockDrag();
   }
 
@@ -466,7 +486,8 @@
         break;
       }
       case 'move':
-        d.clip.start = clamp(snap(at - d.grab, unit), d.lo, d.hi - d.clip.length);
+        // Free to pass other blocks: it lands on the nearest free place where it fits.
+        d.clip.start = nearestFreeStart(d.patch, d.clip.module, snap(at - d.grab, unit), d.clip.length, d.clip.id);
         break;
       case 'resize-end': {
         const end = clamp(snap(at, unit), d.clip.start + min, d.hi);
@@ -599,10 +620,10 @@
       Loop
     </button>
     <span class="grow"></span>
-    <button class="tool icon" type="button" title="Zoom out (Ctrl + wheel)" aria-label="Zoom out" onclick={() => zoomTo(1 / 1.5)}>
+    <button class="tool icon" type="button" title="Zoom out around the playhead (Ctrl + wheel: around the pointer)" aria-label="Zoom out" onclick={() => zoomAtPlayhead(1 / 1.5)}>
       <svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true"><path d="M3 8h10" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" /></svg>
     </button>
-    <button class="tool icon" type="button" title="Zoom in (Ctrl + wheel)" aria-label="Zoom in" onclick={() => zoomTo(1.5)}>
+    <button class="tool icon" type="button" title="Zoom in around the playhead (Ctrl + wheel: around the pointer)" aria-label="Zoom in" onclick={() => zoomAtPlayhead(1.5)}>
       <svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true"><path d="M8 3v10M3 8h10" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" /></svg>
     </button>
     <button class="tool icon" type="button" title="Show the whole song" aria-label="Show the whole song" onclick={fitSong}>
