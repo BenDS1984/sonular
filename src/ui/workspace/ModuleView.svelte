@@ -15,6 +15,7 @@
   import { interaction, isValidTarget } from './interaction.svelte';
   import { startAutoPan } from './autoPan';
   import { moduleMenu } from './menuState.svelte';
+  import { flash } from '../focus.svelte';
 
   interface Props {
     module: ModuleInstance;
@@ -135,6 +136,7 @@
   <div
     class="module-view"
     class:hidden={isHidden(module.id)}
+    class:flash={flash.module === module.id}
     bind:this={root}
     style:left={`${module.x}px`}
     style:top={`${module.y}px`}
@@ -216,6 +218,20 @@
 <style>
   .module-view {
     position: absolute;
+    border-radius: var(--radius-md);
+  }
+  /* Lights up briefly after a jump from the timeline. */
+  .module-view.flash {
+    animation: flash 1.4s ease-out;
+  }
+  @keyframes flash {
+    0%,
+    40% {
+      box-shadow: 0 0 0 3px var(--border-focus), 0 0 24px 4px var(--border-focus);
+    }
+    100% {
+      box-shadow: 0 0 0 3px transparent, 0 0 24px 4px transparent;
+    }
   }
   /* In a collapsed group: not seen, but still measured, so the cables know where the jacks are. */
   .module-view.hidden {

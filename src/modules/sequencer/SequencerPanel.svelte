@@ -1,8 +1,9 @@
 <script lang="ts">
   import Toggle from '../../ui/components/Toggle.svelte';
   import { engineState, meterValue } from '../../engine/engine.svelte';
-  import { patch } from '../../patch/patch.svelte';
+  import { patch, activePatch } from '../../patch/patch.svelte';
   import Segmented from '../../ui/components/Segmented.svelte';
+  import { showOnTimeline } from '../../ui/focus.svelte';
   import ParamKnob from '../ParamKnob.svelte';
   import ParamSlider from '../ParamSlider.svelte';
   import type { ModulePanelProps } from '../types';
@@ -30,7 +31,19 @@
   const len = $derived(Math.min(SEQUENCER_STEPS, Math.max(1, Math.round(module.params[lenParam(bank)] ?? SEQUENCER_STEPS))));
   // With a cable on the pattern input the pattern that plays can differ from the one being edited.
   const patterned = $derived(patch.cables.some((c) => c.to.module === module.id && c.to.port === 'pattern'));
-  const playing = $derived(engineState.playing && patterned ? Math.round(meterValue(module.id, 'pattern')) : -1);
+  // Who decides what plays: the timeline (when this sequencer has blocks and the patch is not
+  // Free), or the pattern chosen here.
+  const owner = $derived(activePatch());
+  const hasBlocks = $derived(!owner.free && owner.clips.some((c) => c.module === module.id));
+  // The pattern that plays now (-1: none, or only the one being edited).
+  const playing = $derived(engineState.playing && (patterned || hasBlocks) ? Math.round(meterValue(module.id, 'pattern')) : -1);
+  const status = $derived.by(() => {
+    if (owner.free) return { kind: 'free', text: `Free: plays pattern ${bankLetter(bank)}` };
+    if (!hasBlocks) return { kind: 'own', text: `No blocks on the timeline: plays pattern ${bankLetter(playing >= 0 ? playing : bank)}` };
+    if (!engineState.playing) return { kind: 'follows', text: 'Timeline: plays its blocks' };
+    if (playing >= 0) return { kind: 'timeline', text: `Timeline: plays pattern ${bankLetter(playing)}` };
+    return { kind: 'silent', text: 'Timeline: silent here (no block)' };
+  });
   const current = $derived(Math.round(meterValue(module.id, 'step')));
 
   const running = $derived((module.params['run'] ?? 1) >= 0.5);
@@ -62,7 +75,7 @@
       style:--bank-color={bankColor(b)}
       style:--bank-bg={bankColor(b, 30, 0.45)}
       style:--bank-dim={bankColor(b, 26, 0.3)}
-      title={patterned ? `Edit pattern ${bankLetter(b)}; the pattern input shifts which one plays` : `Play and edit pattern ${bankLetter(b)}`}
+      title={hasBlocks ? `Edit pattern ${bankLetter(b)}${b === playing ? ' (playing now)' : ''}` : patterned ? `Edit pattern ${bankLetter(b)}; the pattern input shifts which one plays` : `Play and edit pattern ${bankLetter(b)}`}
       onclick={() => (module.params['bank'] = b)}
     >
       {bankLetter(b)}
@@ -98,6 +111,18 @@
 <div class="tabs">
   <Segmented bind:value={tab} options={TABS} label="Lane" signal="pitch" fill />
 </div>
+
+<button
+  type="button"
+  class="status {status.kind}"
+  style:--bank-color={bankColor(status.kind === 'timeline' ? playing : bank)}
+  title="Show this sequencer on the timeline"
+  onclick={() => showOnTimeline(owner.id, module.id)}
+>
+  <span class="status-dot" aria-hidden="true"></span>
+  <span class="status-text">{status.text}</span>
+  <span class="status-link">Timeline ↗</span>
+</button>
 
 <div class="steps">
   {#each STEPS as n (n)}
@@ -176,6 +201,58 @@
     height: 3px;
     border-radius: 2px;
     background: var(--bank-color);
+  }
+  .status {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    width: 100%;
+    height: 20px;
+    margin-bottom: var(--space-2);
+    padding: 0 6px;
+    border: 0;
+    border-radius: var(--radius-sm);
+    background: rgb(255 255 255 / 0.04);
+    color: var(--text-muted);
+    font-size: var(--text-xs);
+    text-align: left;
+    cursor: pointer;
+  }
+  .status:hover {
+    background: rgb(255 255 255 / 0.09);
+    color: var(--text-default);
+  }
+  .status-dot {
+    flex: none;
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--text-muted);
+  }
+  .status.timeline,
+  .status.own,
+  .status.follows {
+    color: var(--text-default);
+  }
+  .status.timeline .status-dot {
+    background: var(--bank-color);
+  }
+  .status.own .status-dot {
+    background: var(--bank-color);
+  }
+  .status.free .status-dot {
+    background: var(--border-focus);
+  }
+  .status-text {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .status-link {
+    flex: none;
+    opacity: 0.7;
   }
   .btn {
     flex: 1;
