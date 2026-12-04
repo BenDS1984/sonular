@@ -3,12 +3,13 @@
  * time. Gets everything the engine needs in one message; sends progress, then the file's bytes.
  */
 import { SampleBank } from '../core/SampleBank';
+import { wavetableBank, type Wavetable } from '../core/wavetable';
 import { createEngine } from '../createEngine';
 import type { FaustProgram } from '../protocol';
 import { encodePcm24, wavHeader } from '../wav';
 import { renderSong, type ExportJob } from './renderSong';
 
-export type ToExportWorker = { type: 'render'; job: ExportJob; faust: FaustProgram[] };
+export type ToExportWorker = { type: 'render'; job: ExportJob; faust: FaustProgram[]; tables: Wavetable[] };
 
 export type FromExportWorker =
   | { type: 'progress'; done: number }
@@ -23,16 +24,19 @@ const post = (msg: FromExportWorker, transfer: Transferable[] = []) => (self as 
 self.onmessage = (e: MessageEvent<ToExportWorker>) => {
   const msg = e.data;
   try {
-    run(msg.job, msg.faust);
+    run(msg.job, msg.faust, msg.tables);
   } catch (err) {
     post({ type: 'error', message: (err as Error).message });
   }
 };
 
-function run(job: ExportJob, faust: FaustProgram[]) {
+function run(job: ExportJob, faust: FaustProgram[], tables: Wavetable[]) {
+  for (const table of tables) wavetableBank.set(table);
   const samples = new SampleBank();
   for (const s of job.samples) samples.set(s.id, s.rate, s.channels);
   const engine = createEngine(job.sampleRate, faust, samples);
+  // The modules that play a sample (Sampler) get the audio too, like in the audio engine.
+  for (const s of job.samples) engine.addSample(s.id, { left: s.channels[0]!, right: s.channels[1] ?? null, sampleRate: s.rate });
   const parts: Uint8Array[] = [];
   const steps = renderSong(engine, job, (left, right) => parts.push(encodePcm24(left, right)));
 

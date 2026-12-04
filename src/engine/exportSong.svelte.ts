@@ -12,6 +12,7 @@ import { engineState, togglePlay } from './engine.svelte';
 import type { FromExportWorker, ToExportWorker } from './export/exportWorker';
 import type { ExportJob } from './export/renderSong';
 import { compileFaustPrograms } from './faustPrograms';
+import { loadWavetables } from './wavetables.svelte';
 import { engineLanes, toExportPatch } from './toEnginePatch';
 
 export interface ExportOptions {
@@ -64,10 +65,12 @@ export async function startExport(opts: ExportOptions): Promise<void> {
     const song = opts.what === 'song';
     const from = song ? 0 : loop.start;
     const to = song ? songEnd(project) : loop.end;
-    const ids = [...usedSamples(project)];
+    // The samples of the audio tracks and of the modules (a Sampler plays its own), like during playback.
+    const ids = [...new Set([...usedSamples(project), ...project.patches.flatMap((p) => p.modules.flatMap((m) => (m.sample ? [m.sample] : [])))])];
     await loadLibrary();
-    const [faust, decoded] = await Promise.all([
+    const [faust, tables, decoded] = await Promise.all([
       compileFaustPrograms(),
+      loadWavetables(),
       Promise.all(ids.map(async (id) => ({ id, sample: await decodeLibrarySample(sampleByHash(id)?.id ?? '', opts.sampleRate) }))),
     ]);
     const samples = decoded.flatMap(({ id, sample }) => (sample ? [{ id, rate: sample.rate, channels: sample.channels }] : []));
@@ -106,7 +109,7 @@ export async function startExport(opts: ExportOptions): Promise<void> {
       Object.assign(exportState, { phase: 'error', error: e.message || 'The export stopped unexpectedly.' });
     };
     const transfer = samples.flatMap((s) => s.channels.map((c) => c.buffer as ArrayBuffer));
-    worker.postMessage({ type: 'render', job, faust } satisfies ToExportWorker, transfer);
+    worker.postMessage({ type: 'render', job, faust, tables } satisfies ToExportWorker, transfer);
   } catch (err) {
     stopWorker();
     Object.assign(exportState, { phase: 'error', error: (err as Error).message });
