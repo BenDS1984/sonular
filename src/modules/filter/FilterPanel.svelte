@@ -2,6 +2,7 @@
   import { meterValue } from '../../engine/engine.svelte';
   import Segmented from '../../ui/components/Segmented.svelte';
   import ParamKnob from '../ParamKnob.svelte';
+  import { shownValue } from '../../ui/automation.svelte';
   import type { ModulePanelProps } from '../types';
 
   let { module, def }: ModulePanelProps = $props();
@@ -30,17 +31,22 @@
     return 20 * Math.log10(Math.max(mag, 1e-6));
   }
 
+  // The cutoff and resonance the filter has right now: the knob, or what its automation says at the
+  // playhead (the mod input then moves it from there).
+  const baseCutoff = $derived(shownValue(module, 'cutoff') || 1000);
+  const resonanceNow = $derived(shownValue(module, 'resonance'));
+
   /** The cutoff as heard while the mod input moves it (undefined = not moving, so the knob shows no arc). */
   const cutoffLive = $derived.by(() => {
     const shift = meterValue(module.id, 'shift');
-    return Math.abs(shift) < 0.002 ? undefined : (module.params.cutoff ?? 1000) * Math.pow(2, shift);
+    return Math.abs(shift) < 0.002 ? undefined : Math.min(F_HI, Math.max(F_LO, baseCutoff * Math.pow(2, shift)));
   });
 
   const curve = $derived.by(() => {
     const type = Math.round(module.params.type ?? 0);
     // While playing, the mod input moves the cutoff: the curve follows (the engine reports the shift).
-    const cutoff = Math.min(F_HI, Math.max(F_LO, (module.params.cutoff ?? 1000) * Math.pow(2, meterValue(module.id, 'shift'))));
-    const resonance = module.params.resonance ?? 0;
+    const cutoff = Math.min(F_HI, Math.max(F_LO, baseCutoff * Math.pow(2, meterValue(module.id, 'shift'))));
+    const resonance = resonanceNow;
     let line = '';
     for (let i = 0; i < POINTS; i++) {
       const hz = F_LO * Math.pow(F_HI / F_LO, i / (POINTS - 1));
