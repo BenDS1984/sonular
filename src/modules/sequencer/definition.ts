@@ -79,8 +79,8 @@ export const sequencer: ModuleDefinition = {
     { id: 'range', label: 'Pattern mod range', min: 1, max: SEQUENCER_BANKS, default: SEQUENCER_BANKS, step: 1 },
     // Start/stop: stopped, the sequencer ignores the clock and rewinds.
     { id: 'run', label: 'Run', min: 0, max: 1, default: 1, step: 1, format: 'toggle' },
-    // The pattern that plays (and is shown on the panel).
-    { id: 'bank', label: 'Pattern', min: 0, max: SEQUENCER_BANKS - 1, default: 0, step: 1 },
+    // The pattern that plays (and is shown on the panel); the timeline's blocks choose it instead.
+    { id: 'bank', label: 'Pattern', min: 0, max: SEQUENCER_BANKS - 1, default: 0, step: 1, automatable: false },
   ],
   banks: SEQUENCER_BANKS,
   panel: SequencerPanel,

@@ -5,10 +5,12 @@
   import { MOD_METER_OFFSET } from '../../engine/core/types';
   import ParamKnob from '../ParamKnob.svelte';
   import type { ModulePanelProps } from '../types';
+  import { setControl, shownValue } from '../../ui/automation.svelte';
 
   let { module, def }: ModulePanelProps = $props();
 
-  const waveIndex = $derived(Math.max(0, Math.min(WAVEFORM_OPTIONS.length - 1, Math.round(module.params.wave ?? 0))));
+  // The waveform follows its automation, like the knobs.
+  const waveIndex = $derived(Math.max(0, Math.min(WAVEFORM_OPTIONS.length - 1, Math.round(shownValue(module, 'wave')))));
   const wave = $derived(WAVEFORM_OPTIONS[waveIndex]!.value);
   /** Only the square has a width. */
   const isSquare = $derived(wave === 'square');
@@ -31,7 +33,7 @@
               aria-checked={opt.value === wave}
               class:selected={opt.value === wave}
               title={opt.title}
-              onclick={() => (module.params.wave = WAVEFORM_OPTIONS.findIndex((o) => o.value === opt.value))}
+              onclick={() => setControl(module, 'wave', WAVEFORM_OPTIONS.findIndex((o) => o.value === opt.value))}
             >
               {opt.label}
             </button>

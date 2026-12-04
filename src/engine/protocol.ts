@@ -1,5 +1,6 @@
 /** Messages between the main thread and the engine running in the AudioWorklet. */
 import type { DisplayLayoutEntry, EngineClip, EnginePatch, MeterLayoutEntry, RecordedAudio } from './core/types';
+import type { EngineLane } from './core/automation';
 import type { FaustMeta } from './faust/FaustDsp';
 import type { Wavetable } from './core/wavetable';
 
@@ -17,6 +18,8 @@ export type ToEngine =
   | { type: 'param'; node: string; name: string; value: number }
   /** A sequencer's timeline blocks changed. */
   | { type: 'clips'; node: string; clips: EngineClip[] }
+  /** Every automation lane of the project (replaces the previous ones). */
+  | { type: 'automation'; lanes: EngineLane[] }
   | { type: 'tempo'; bpm: number }
   /** The audio of a sample, by hash, for the modules that play it (right: null for mono). */
   | { type: 'sample'; hash: string; left: Float32Array; right: Float32Array | null; sampleRate: number }
