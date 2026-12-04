@@ -126,6 +126,19 @@ export interface EngineAudioClip {
   start: number;
   end: number;
   offset: number;
+  /** Fade in and fade out in beats, straight lines (none when left out). */
+  fadeIn?: number;
+  fadeOut?: number;
+  /** The fades' curves, as powers (see fadeCurve; straight when left out). */
+  fadeInPower?: number;
+  fadeOutPower?: number;
+  /** The clip's own volume as a factor (1 when left out). */
+  gain?: number;
+  /** Plays the sample backwards: `offset` and the loop count from the sample's end. */
+  reverse?: boolean;
+  /** Repeats the sample from `loopStart` up to `loopEnd` (seconds) for as long as the clip lasts. */
+  loopStart?: number;
+  loopEnd?: number;
 }
 
 export interface PatchNode {

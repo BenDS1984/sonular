@@ -21,6 +21,9 @@ export function emptyTimeline(): Timeline {
 /** Whether a module type gets a row of blocks on the timeline. */
 export const hasBanks = (def: ModuleDefinition | undefined): boolean => (def?.banks ?? 0) > 0;
 
+/** Whether a module type gets a row on the timeline: blocks (banks) and/or lights for its gates. */
+export const hasTimelineRow = (def: ModuleDefinition | undefined): boolean => hasBanks(def) || (def?.gates?.length ?? 0) > 0;
+
 /** A bank number brought into a module's range (whole, 0..banks-1). */
 export function clampBank(def: ModuleDefinition | undefined, bank: number): number {
   const last = (def?.banks ?? 1) - 1;

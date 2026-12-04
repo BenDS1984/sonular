@@ -5,11 +5,12 @@
  * are repaired or dropped with a warning, so a file never fails to open because of one bad
  * entry. Older versions are upgraded step by step through MIGRATIONS.
  */
+import { clampFadeBend, FADE_LINEAR } from '../engine/core/fadeCurve';
 import { clampTempo, DEFAULT_TEMPO } from '../engine/core/Transport';
 import type { ModuleDefinition } from '../modules/types';
 import { parseEmbedded, type EmbeddedSample } from '../samples/embedded';
 import { ensureChannel } from './operations';
-import { AUDIO_MAX_LEVEL, AUDIO_TRACK_HEIGHT, clampAudioHeight } from './audioTracks';
+import { AUDIO_MAX_LEVEL, AUDIO_TRACK_HEIGHT, clampAudioHeight, clampClipGain } from './audioTracks';
 import { BEATS_PER_BAR, clampBank, clampLaneHeight, emptyTimeline, hasBanks, LANE_HEIGHT, MAX_BEATS, MIN_CLIP_LENGTH } from './timeline';
 import type {
   AudioClip,
@@ -46,6 +47,13 @@ export type DefinitionLookup = (type: string) => ModuleDefinition | undefined;
 
 const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 const isFiniteNumber = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
+
+/** A clip's loop from a file: a part of the sample in seconds, or nothing when it is not valid. */
+function readLoop(v: unknown): { loop?: { start: number; end: number } } {
+  if (!isObject(v) || !isFiniteNumber(v['start']) || !isFiniteNumber(v['end'])) return {};
+  const start = Math.max(0, v['start']);
+  return v['end'] > start ? { loop: { start, end: v['end'] } } : {};
+}
 const asString = (v: unknown, fallback: string) => (typeof v === 'string' && v.trim() ? v : fallback);
 
 /**
@@ -125,7 +133,21 @@ export function serializeProject(project: Project, now = new Date(), samples: re
         mute: t.mute,
         solo: t.solo,
         ...(t.height ? { height: t.height } : {}),
-        clips: t.clips.map((c) => ({ id: c.id, sample: c.sample, name: c.name, start: c.start, length: c.length, offset: c.offset })),
+        clips: t.clips.map((c) => ({
+          id: c.id,
+          sample: c.sample,
+          name: c.name,
+          start: c.start,
+          length: c.length,
+          offset: c.offset,
+          ...(c.fadeIn ? { fadeIn: c.fadeIn } : {}),
+          ...(c.fadeOut ? { fadeOut: c.fadeOut } : {}),
+          ...(c.fadeIn && c.fadeInBend !== undefined ? { fadeInBend: c.fadeInBend } : {}),
+          ...(c.fadeOut && c.fadeOutBend !== undefined ? { fadeOutBend: c.fadeOutBend } : {}),
+          ...(c.gain !== undefined && c.gain !== 1 ? { gain: c.gain } : {}),
+          ...(c.reverse ? { reverse: true } : {}),
+          ...(c.loop ? { loop: { start: c.loop.start, end: c.loop.end } } : {}),
+        })),
       })),
       patches: project.patches.map((p) => ({
         id: p.id,
@@ -500,6 +522,13 @@ function validateAudioTracks(raw: unknown, warnings: string[]): AudioTrack[] {
         start,
         length,
         offset: isFiniteNumber(c['offset']) ? Math.max(0, c['offset']) : 0,
+        ...(isFiniteNumber(c['fadeIn']) && c['fadeIn'] > 0 ? { fadeIn: Math.min(c['fadeIn'], MAX_BEATS) } : {}),
+        ...(isFiniteNumber(c['fadeOut']) && c['fadeOut'] > 0 ? { fadeOut: Math.min(c['fadeOut'], MAX_BEATS) } : {}),
+        ...(isFiniteNumber(c['fadeInBend']) && c['fadeInBend'] !== FADE_LINEAR ? { fadeInBend: clampFadeBend(c['fadeInBend']) } : {}),
+        ...(isFiniteNumber(c['fadeOutBend']) && c['fadeOutBend'] !== FADE_LINEAR ? { fadeOutBend: clampFadeBend(c['fadeOutBend']) } : {}),
+        ...(isFiniteNumber(c['gain']) && c['gain'] !== 1 ? { gain: clampClipGain(c['gain']) } : {}),
+        ...(c['reverse'] === true ? { reverse: true as const } : {}),
+        ...readLoop(c['loop']),
       });
     }
     candidates.sort((a, b) => a.start - b.start);

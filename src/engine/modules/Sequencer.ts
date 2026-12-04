@@ -1,3 +1,4 @@
+import { GateLatch } from '../core/GateLatch';
 import type { DspModule, EngineClip } from '../core/types';
 import type { Transport } from '../core/Transport';
 import { parseLenParam, parseStepParam, SEQUENCER_BANKS, SEQUENCER_STEPS } from '../../modules/sequencer/banks';
@@ -59,7 +60,9 @@ export class Sequencer implements DspModule {
    */
   readonly isObserver = true;
   readonly keepsTime = true;
-  readonly meterNames = ['step', 'pattern'] as const;
+  readonly meterNames = ['step', 'pattern', 'gate'] as const;
+  /** Remembers an open gate between readings, so a short gate still lights the light. */
+  private readonly gateLatch = new GateLatch();
 
   /** All patterns after each other: pattern b, step s at b * 8 + s. */
   /** The pitch of the last step that played (null before any), kept through silent steps. */
@@ -280,6 +283,7 @@ export class Sequencer implements DspModule {
       gateOut[i] = running && inBlock && high && step >= 0 && plays && this.on[s] && modReady ? 1 : 0;
       modOut[i] = modNow;
     }
+    this.gateLatch.see(gateOut, frames);
     this.modNow = modNow;
     this.modReady = modReady;
     this.heldPitch = held;
@@ -311,6 +315,7 @@ export class Sequencer implements DspModule {
     // With blocks, outside them nothing plays: no step.
     out[offset] = this.blocks.length > 0 && this.transport && this.current < 0 ? 0 : this.step + 1;
     out[offset + 1] = this.blocks.length > 0 && this.transport && this.current < 0 ? -1 : this.activeBank;
+    out[offset + 2] = this.gateLatch.take();
   }
 
   reset(): void {

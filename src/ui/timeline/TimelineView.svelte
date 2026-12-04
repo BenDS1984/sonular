@@ -12,6 +12,16 @@
   - keys: Ctrl+A selects all blocks, Escape clears; on the selection, A–H choose the pattern,
     Delete removes, Ctrl+D copies right after it, Ctrl+C copies and Ctrl+V pastes at the playhead
     (on the same sequencers, at the first place from there where all fit)
+  - audio clips: drag the name strip at the top to move them; over the waveform a dashed line shows
+    where a cut would go, and a click there places the playhead (and selects the clip); the small
+    handles in the top corners of the waveform drag a fade in or out (double-click: none), the fade's
+    line bends it up or down (Ctrl+click: straight again; the waveform follows the fade), and the
+    strip just under the name drags the clip's own volume up or down, the waveform growing and
+    shrinking with it (double-click: 0 dB). S cuts the
+    selected ones at the playhead (also in the right-click menu, which can cut at the dashed line);
+    a clip dropped or moved onto other clips replaces the part under it; R (or the right-click
+    menu) plays the selected clips backwards, and with Loop on a clip repeats its sample and can be
+    made as long as wanted
   - ruler: click or drag to place the playhead (Play starts there; while playing it jumps)
   - the strip above the numbers holds the loop: drag it to move, drag its edges to resize, drag
     on an empty part to draw a new one, double-click it to switch it on or off
@@ -37,6 +47,7 @@ import TrackLevel from '../components/TrackLevel.svelte';
     nextClipId,
     clampBank,
     hasBanks,
+    hasTimelineRow,
     MAX_BEATS,
     MIN_CLIP_LENGTH,
     removeClip,
@@ -49,17 +60,30 @@ import TrackLevel from '../components/TrackLevel.svelte';
   } from '../../patch/timeline';
   import { overrideKey, overrides } from '../../engine/overrides.svelte';
   import {
-    addAudioClip,
     addAudioTrack,
     audioFreeRange,
     duplicateAudioClip,
     maxAudioLength,
-    nearestFreeAudioStart,
     removeAudioClip,
     removeAudioTrack,
     renameAudioTrack,
     audioTrackHeight,
     AUDIO_TRACK_HEIGHT,
+    carveAudio,
+    placeAudioClip,
+    splitAudioClip,
+    audioFades,
+    audioFadeBends,
+    setAudioFade,
+    setAudioFadeBend,
+    setAudioReverse,
+    setAudioLoop,
+    loopedPosition,
+    audioGain,
+    setAudioGain,
+    gainToLinePosition,
+    linePositionToGain,
+    formatGainDb,
     secondsToBeats,
     setAudioTrackHeight,
     trimAudioStart,
@@ -69,9 +93,10 @@ import TrackLevel from '../components/TrackLevel.svelte';
   import { SAMPLE_DRAG_TYPE } from '../../samples/sampleFiles';
   import { sampleDrag } from '../browser/browserPanel.svelte';
   import { showToast } from '../toast.svelte';
-  import { clipWavePoints } from './clipWave';
   import TrackOverview from './TrackOverview.svelte';
+  import GateLed from './GateLed.svelte';
 import { waveColumns, waveShape } from '../../samples/waveform';
+import { fadeGain, fadePower } from '../../engine/core/fadeCurve';
 import { loadWaveform, waveformOf } from '../../samples/waveforms.svelte';
   import AutomationLaneRow from './AutomationLaneRow.svelte';
   import { placeMenu } from '../placeMenu';
@@ -169,7 +194,7 @@ import { loadWaveform, waveformOf } from '../../samples/waveforms.svelte';
   // ---------- Tracks ----------
   const tracks = $derived(
     project.patches.map((patch) => {
-      const seqs = patch.modules.filter((m) => hasBanks(getDefinition(m.type)));
+      const seqs = patch.modules.filter((m) => hasTimelineRow(getDefinition(m.type)));
       const rows = seqs.map((module, i) => {
         const def = getDefinition(module.type);
         return { module, def, label: moduleLabel(def, module), numbered: defaultTitle(def, module), index: i };
@@ -342,6 +367,11 @@ import { loadWaveform, waveformOf } from '../../samples/waveforms.svelte';
   // ---------- Playhead ----------
   /** Where the playhead is drawn: the start position when stopped, the live position when playing. */
   let shownBeat = $state(0);
+  /**
+   * The position read out to screen readers: whole beats while playing, so the text does not
+   * change with every frame (that costs time the audio needs).
+   */
+  const ariaBeat = $derived(engineState.playing ? Math.floor(shownBeat) : shownBeat);
   /** Latest position from the engine and when it arrived, to move smoothly between messages. */
   const anchor = { beat: 0, time: 0 };
 
@@ -493,12 +523,17 @@ import { loadWaveform, waveformOf } from '../../samples/waveforms.svelte';
     clip: { start: number; length: number };
     start0: number;
     others: { start: number; length: number }[];
+    /** Audio clips: the track, so the clip can replace what it ends up on. */
+    audio?: AudioTrack;
   }
   type BlockDrag =
     | { kind: 'box'; x0: number; y0: number; x1: number; y1: number; base: string[] }
     | { kind: 'move'; clip: { start: number; length: number }; grab: number; items: MovingBlock[] }
     | { kind: 'resize-start' | 'resize-end'; patch: Patch; clip: Clip; lo: number; hi: number }
-    | { kind: 'audio-start' | 'audio-end'; clip: AudioClip; lo: number; hi: number; duration: number | undefined };
+    | { kind: 'audio-start' | 'audio-end'; clip: AudioClip; lo: number; hi: number; duration: number | undefined }
+    | { kind: 'audio-fade'; clip: AudioClip; which: 'in' | 'out' }
+    | { kind: 'audio-gain'; clip: AudioClip; y: number; pos: number; h: number }
+    | { kind: 'audio-bend'; clip: AudioClip; which: 'in' | 'out'; y: number; bend: number; h: number };
   let blockDrag = $state<BlockDrag | null>(null);
   let content: HTMLDivElement | undefined = $state();
   /** A press that moves less than this (px) is a click, not a box. */
@@ -582,7 +617,8 @@ import { loadWaveform, waveformOf } from '../../samples/waveforms.svelte';
       others: patch.clips.filter((c) => c.module === clip.module && !isClipSelected(patch.id, c.id)),
     }));
     for (const { track, clip } of selectedAudio()) {
-      blocks.push({ clip, start0: clip.start, others: track.clips.filter((c) => !isClipSelected(track.id, c.id)) });
+      // Audio clips are not stopped by the clips next to them: they replace what they land on.
+      blocks.push({ clip, start0: clip.start, others: [], audio: track });
     }
     return blocks;
   }
@@ -634,7 +670,8 @@ import { loadWaveform, waveformOf } from '../../samples/waveforms.svelte';
     }
     const length = secondsToBeats(sample.duration, project.tempo);
     const at = snap(bodyBeat(e), unitOf(e));
-    dropOn = { track: track.id, start: nearestFreeAudioStart(track, at, length), length };
+    // Exactly where the pointer is: whatever is there gets replaced.
+    dropOn = { track: track.id, start: Math.max(0, at), length };
   }
 
   function onaudiodragleave(e: DragEvent) {
@@ -648,7 +685,7 @@ import { loadWaveform, waveformOf } from '../../samples/waveforms.svelte';
     sampleDrag.hash = null;
     const sample = sampleOf(e.dataTransfer!.getData(SAMPLE_DRAG_TYPE));
     if (!sample) return;
-    const clip = addAudioClip(track, sample, snap(bodyBeat(e), unitOf(e)), project.tempo);
+    const clip = placeAudioClip(track, sample, snap(bodyBeat(e), unitOf(e)), project.tempo);
     if (clip) selectClip(track.id, clip.id);
     else showToast('This sample is too long to fit on the timeline here.', 'warning');
   }
@@ -663,16 +700,93 @@ import { loadWaveform, waveformOf } from '../../samples/waveforms.svelte';
       toggleClip(track.id, clip.id);
       return;
     }
-    const edge = (e.target as HTMLElement).dataset['edge'];
-    if (edge === 'start' || edge === 'end') {
+    const part = (e.target as HTMLElement).dataset;
+    if (part['fade'] === 'in' || part['fade'] === 'out') {
+      selectClip(track.id, clip.id);
+      blockDrag = { kind: 'audio-fade', clip, which: part['fade'] };
+    } else if (part['bend'] === 'in' || part['bend'] === 'out') {
+      // The fade's line: up and down bends it; Ctrl+click makes it straight again.
+      const which = part['bend'];
+      selectClip(track.id, clip.id);
+      if (e.ctrlKey || e.metaKey) {
+        setAudioFadeBend(clip, which, 0.5);
+        return;
+      }
+      const block = (e.target as Element).closest<HTMLElement>('.block');
+      const h = Math.max(20, (block?.clientHeight ?? 60) - CLIP_NAME_H);
+      const bends = audioFadeBends(clip);
+      blockDrag = { kind: 'audio-bend', clip, which, y: e.clientY, bend: which === 'in' ? bends.in : bends.out, h };
+    } else if (part['gain'] !== undefined) {
+      // The volume strip: up and down, the same feel whatever the track's height.
+      selectClip(track.id, clip.id);
+      blockDrag = { kind: 'audio-gain', clip, y: e.clientY, pos: gainToLinePosition(audioGain(clip)), h: GAIN_DRAG_PX };
+      gainTip = { x: e.clientX, y: e.clientY };
+    } else if (part['edge'] === 'start' || part['edge'] === 'end') {
       selectClip(track.id, clip.id);
       const { lo, hi } = audioFreeRange(track, clip.start, clip.id);
-      blockDrag = { kind: edge === 'start' ? 'audio-start' : 'audio-end', clip, lo, hi, duration: sampleOf(clip.sample)?.duration };
-    } else {
+      blockDrag = { kind: part['edge'] === 'start' ? 'audio-start' : 'audio-end', clip, lo, hi, duration: sampleOf(clip.sample)?.duration };
+    } else if (part['grab'] !== undefined) {
+      // Only the name strip moves the clip, as in Ableton.
       if (!isClipSelected(track.id, clip.id)) selectClip(track.id, clip.id);
       blockDrag = { kind: 'move', clip, grab: bodyBeat(e) - clip.start, items: movingBlocks() };
+    } else {
+      // The waveform: put the playhead on the dashed line, so S cuts exactly there.
+      selectClip(track.id, clip.id);
+      setPlayhead(snap(bodyBeat(e), unitOf(e)));
+      return;
     }
+    splitHover = null;
     startBlockDrag();
+  }
+
+  /** Height of the name strip at the top of an audio clip, in pixels (as in the styles). */
+  const CLIP_NAME_H = 15;
+
+  /** The pointer over a clip's volume strip: arrows up and down with a speaker. */
+  const GAIN_CURSOR = `url("data:image/svg+xml,${encodeURIComponent(
+    "<svg xmlns='http://www.w3.org/2000/svg' width='24' height='20' viewBox='0 0 24 20'>" +
+      "<g fill='white' stroke='black' stroke-width='1' stroke-linejoin='round'>" +
+      "<path d='M6 1.5 10 6.5H2Z'/><path d='M2 13.5h8L6 18.5Z'/>" +
+      "<path d='M13 7.5h3l5-4v13l-5-4h-3Z'/></g></svg>",
+  )}") 6 10, ns-resize`;
+  /** Pixels of dragging for the whole clip volume range (silence to +12 dB; 0 dB about 3/5 up). */
+  const GAIN_DRAG_PX = 200;
+  /** Where the dB readout follows the pointer while a clip's volume is dragged. */
+  let gainTip: { x: number; y: number } | null = $state(null);
+
+  /** Where the dashed cut line is drawn on an audio clip: the clip's key and the beat. */
+  let splitHover: { key: string; at: number } | null = $state(null);
+
+  /** Over the waveform (not the name strip or the edges), the dashed line follows the pointer. */
+  function onaudiopointermove(e: PointerEvent, track: AudioTrack, clip: AudioClip) {
+    const part = (e.target as HTMLElement).dataset;
+    if (blockDrag || part['grab'] !== undefined || part['edge'] !== undefined || part['fade'] !== undefined || part['gain'] !== undefined || part['bend'] !== undefined) {
+      splitHover = null;
+      return;
+    }
+    const at = snap(bodyBeat(e), unitOf(e));
+    splitHover = at > clip.start && at < clip.start + clip.length ? { key: clipKey(track.id, clip.id), at } : null;
+  }
+
+  /** The beat of the dashed line on a clip, if it has one: the open menu's cut, else the pointer's. */
+  function splitLineAt(track: AudioTrack, clip: AudioClip): number | null {
+    if (audioMenu) return audioMenu.clip === clip ? audioMenu.at : null;
+    return splitHover?.key === clipKey(track.id, clip.id) ? splitHover.at : null;
+  }
+
+  /** Cut an audio clip in two at a beat; the right part gets selected. */
+  function splitAudio(track: AudioTrack, clip: AudioClip, at: number) {
+    const second = splitAudioClip(track, clip.id, at, project.tempo);
+    if (second) selectClip(track.id, second.id);
+  }
+
+  /** The S key: cut every selected audio clip that the playhead is in, at the playhead. */
+  function splitSelectedAtPlayhead(): boolean {
+    let any = false;
+    for (const { track, clip } of selectedAudio()) {
+      if (splitAudioClip(track, clip.id, shownBeat, project.tempo)) any = true;
+    }
+    return any;
   }
 
   /** Ctrl+D on audio clips: each copy goes right after its clip. Returns the copies' keys. */
@@ -695,7 +809,7 @@ import { loadWaveform, waveformOf } from '../../samples/waveforms.svelte';
   }
 
   // Right-click menu on an audio clip.
-  let audioMenu: { x: number; y: number; track: AudioTrack; clip: AudioClip } | null = $state(null);
+  let audioMenu: { x: number; y: number; track: AudioTrack; clip: AudioClip; at: number } | null = $state(null);
 
   // Work out the detailed waveform of every sample in use (once the library knows it).
   $effect(() => {
@@ -705,6 +819,41 @@ import { loadWaveform, waveformOf } from '../../samples/waveforms.svelte';
 
   /** Width of a waveform column in pixels. */
   const WAVE_COLUMN_PX = 1.5;
+
+  /**
+   * The level of a clip's fades at a beat inside the clip (1 outside them), the same curve the
+   * engine plays; null when the clip has no fades.
+   */
+  function fadeEnvelope(clip: AudioClip): ((beat: number) => number) | null {
+    const { fadeIn, fadeOut } = audioFades(clip);
+    if (!(fadeIn > 0) && !(fadeOut > 0)) return null;
+    const bends = audioFadeBends(clip);
+    const pIn = fadePower(bends.in);
+    const pOut = fadePower(bends.out);
+    return (beat) => {
+      let g = 1;
+      if (fadeIn > 0 && beat < fadeIn) g *= fadeGain(beat / fadeIn, pIn);
+      if (fadeOut > 0 && clip.length - beat < fadeOut) g *= fadeGain((clip.length - beat) / fadeOut, pOut);
+      return g;
+    };
+  }
+
+  /**
+   * A fade drawn in a box of 1 by 1 (y down): its line, and the shaded part above it. `which` says
+   * whether the level rises (fade in) or falls (fade out) from left to right.
+   */
+  function fadeCurve(which: 'in' | 'out', bend: number): { line: string; shade: string } {
+    const power = fadePower(bend);
+    const pts: string[] = [];
+    const STEPS = 32;
+    for (let i = 0; i <= STEPS; i++) {
+      const x = i / STEPS;
+      const g = fadeGain(which === 'in' ? x : 1 - x, power);
+      pts.push(`${x.toFixed(4)},${(1 - g).toFixed(4)}`);
+    }
+    const line = pts.join(' ');
+    return { line, shade: `0,0 1,0 ${[...pts].reverse().join(' ')}` };
+  }
 
   /**
    * The waveform of the part of the sample a clip plays, drawn only for the stretch of the clip that
@@ -718,17 +867,80 @@ import { loadWaveform, waveformOf } from '../../samples/waveforms.svelte';
     const x0 = Math.max(0, timelineView.scrollLeft - left - 40);
     const x1 = Math.min(widthPx, timelineView.scrollLeft + viewW - left + 40);
     if (!(x1 > x0)) return null;
-    const secondsPerPx = 60 / project.tempo / ppb;
-    const from = clip.offset + x0 * secondsPerPx;
-    const to = clip.offset + x1 * secondsPerPx;
     const wave = waveformOf(clip.sample);
-    if (wave) {
-      const columns = Math.max(1, Math.round((x1 - x0) / WAVE_COLUMN_PX));
-      return { points: waveShape(waveColumns(wave, from, to, columns)), viewBox: `0 -1 ${columns} 2`, x: x0, w: x1 - x0 };
+    const info = sampleOf(clip.sample);
+    const duration = wave ? wave.frames / wave.rate : info?.duration;
+    if (!duration || !(duration > 0) || (!wave && !info?.peaks.length)) return null;
+    const secondsPerPx = 60 / project.tempo / ppb;
+    const columns = Math.max(1, Math.round((x1 - x0) / WAVE_COLUMN_PX));
+    const colW = (x1 - x0) / columns;
+    const min = new Float32Array(columns);
+    const max = new Float32Array(columns);
+    const envelope = fadeEnvelope(clip);
+    for (let c = 0; c < columns; c++) {
+      // Where this column is in the sample (going round a loop; read from the end when reversed).
+      const a = loopedPosition(clip, clip.offset + (x0 + c * colW) * secondsPerPx);
+      const b = a + colW * secondsPerPx;
+      const from = clip.reverse ? duration - b : a;
+      const to = clip.reverse ? duration - a : b;
+      let lo = 0;
+      let hi = 0;
+      if (wave) {
+        const one = waveColumns(wave, from, to, 1);
+        lo = one.min[0]!;
+        hi = one.max[0]!;
+      } else if (info) {
+        const n = info.peaks.length;
+        const i0 = Math.max(0, Math.floor((from / duration) * n));
+        const i1 = Math.min(n, Math.max(i0 + 1, Math.ceil((to / duration) * n)));
+        for (let i = i0; i < i1; i++) hi = Math.max(hi, info.peaks[i]!);
+        lo = -hi;
+      }
+      const g = envelope ? envelope((x0 + (c + 0.5) * colW) / ppb) : 1;
+      min[c] = lo * g;
+      max[c] = hi * g;
     }
-    const s = sampleOf(clip.sample);
-    if (!s || !(s.duration > 0)) return null;
-    return { points: clipWavePoints(s.peaks, from / s.duration, to / s.duration), viewBox: '0 0 100 20', x: x0, w: x1 - x0 };
+    return { points: waveShape({ min, max }), viewBox: `0 -1 ${columns} 2`, x: x0, w: x1 - x0 };
+  }
+
+  /** Where a looping clip starts its sample part over again, in pixels from the clip's start (on screen only). */
+  function loopMarks(clip: AudioClip): number[] {
+    const l = clip.loop;
+    if (!l || !(l.end > l.start)) return [];
+    const beatsPerSecond = project.tempo / 60;
+    const period = (l.end - l.start) * beatsPerSecond * ppb;
+    if (period < 4) return []; // too close together to show
+    const first = (l.end - Math.min(clip.offset, l.end)) * beatsPerSecond * ppb;
+    const widthPx = clip.length * ppb;
+    const left = clip.start * ppb;
+    const from = Math.max(0, timelineView.scrollLeft - left);
+    const to = Math.min(widthPx, timelineView.scrollLeft + viewW - left);
+    const out: number[] = [];
+    let x = first + Math.max(0, Math.ceil((from - first) / period)) * period;
+    for (; x < to && out.length < 400; x += period) if (x > 0.5) out.push(x);
+    return out;
+  }
+
+  /** Play the selected clips backwards, or all forwards again when they all are reversed. */
+  function reverseSelected(): boolean {
+    const items = selectedAudio();
+    if (items.length === 0) return false;
+    const on = items.some(({ clip }) => !clip.reverse);
+    for (const { clip } of items) {
+      const d = sampleOf(clip.sample)?.duration;
+      if (d) setAudioReverse(clip, on, d, project.tempo);
+    }
+    return true;
+  }
+
+  /** Switch Loop on for the selected clips, or off when it is on for all of them. */
+  function loopSelected(): void {
+    const items = selectedAudio();
+    const on = items.some(({ clip }) => !clip.loop);
+    for (const { clip } of items) {
+      const d = sampleOf(clip.sample)?.duration;
+      if (d) setAudioLoop(clip, on, d, project.tempo);
+    }
   }
 
   function onrowdblclick(e: MouseEvent, patch: Patch, moduleId: string) {
@@ -784,7 +996,8 @@ import { loadWaveform, waveformOf } from '../../samples/waveforms.svelte';
 
   function startBlockDrag() {
     const k = blockDrag?.kind;
-    startDragLook(k === 'resize-start' || k === 'resize-end' ? 'ew-resize' : k === 'move' ? 'grabbing' : 'default');
+    const resizing = k === 'resize-start' || k === 'resize-end' || k === 'audio-start' || k === 'audio-end' || k === 'audio-fade';
+    startDragLook(resizing ? 'ew-resize' : k === 'audio-gain' ? GAIN_CURSOR : k === 'audio-bend' ? 'ns-resize' : k === 'move' ? 'grabbing' : 'default');
     window.addEventListener('pointermove', onblockdragmove);
     window.addEventListener('pointerup', onblockdragend);
     window.addEventListener('pointercancel', onblockdragend);
@@ -843,6 +1056,29 @@ import { loadWaveform, waveformOf } from '../../samples/waveforms.svelte';
       case 'audio-start':
         trimAudioStart(d.clip, snap(at, unit), project.tempo, d.lo);
         break;
+      case 'audio-fade': {
+        // Free, not on the grid; dragged back to the edge (a few pixels) it is gone.
+        const beats = d.which === 'in' ? at - d.clip.start : d.clip.start + d.clip.length - at;
+        setAudioFade(d.clip, d.which, beats * timelineView.ppb < 3 ? 0 : beats);
+        break;
+      }
+      case 'audio-bend': {
+        // Up: the fade bulges (stays loud longer); down: it sags. Shift: five times finer.
+        d.bend += ((d.y - e.clientY) / d.h) * (e.shiftKey ? 0.2 : 1);
+        d.bend = Math.min(0.9, Math.max(0.1, d.bend));
+        d.y = e.clientY;
+        setAudioFadeBend(d.clip, d.which, d.bend);
+        break;
+      }
+      case 'audio-gain': {
+        // Shift: five times finer. Close to 0 dB it stays there, so getting back to it is easy.
+        d.pos = Math.min(1, Math.max(0, d.pos + ((d.y - e.clientY) / d.h) * (e.shiftKey ? 0.2 : 1)));
+        d.y = e.clientY;
+        gainTip = { x: e.clientX, y: e.clientY };
+        const g = linePositionToGain(d.pos);
+        setAudioGain(d.clip, Math.abs(20 * Math.log10(g)) < 0.3 ? 1 : g);
+        break;
+      }
       case 'resize-start': {
         const end = d.clip.start + d.clip.length;
         const start = clamp(snap(at, unit), d.lo, end - min);
@@ -858,10 +1094,20 @@ import { loadWaveform, waveformOf } from '../../samples/waveforms.svelte';
   function onblockdragend() {
     const d = blockDrag;
     blockDrag = null;
+    gainTip = null;
     if (d) endDragLook();
     window.removeEventListener('pointermove', onblockdragmove);
     window.removeEventListener('pointerup', onblockdragend);
     window.removeEventListener('pointercancel', onblockdragend);
+    if (d?.kind === 'move') {
+      // Audio clips that were moved replace what they landed on.
+      for (const it of d.items) {
+        if (!it.audio) continue;
+        const track = it.audio;
+        const moved = d.items.filter((o) => o.audio === track).map((o) => (o.clip as AudioClip).id);
+        carveAudio(track, it.clip.start, it.clip.start + it.clip.length, moved, project.tempo);
+      }
+    }
     if (d?.kind === 'box') {
       const click = Math.abs(d.x1 - d.x0) < CLICK_SLOP && Math.abs(d.y1 - d.y0) < CLICK_SLOP;
       if (click) setClipSelection([...d.base]);
@@ -1012,6 +1258,12 @@ import { loadWaveform, waveformOf } from '../../samples/waveforms.svelte';
     } else if (mod && key === 'c') {
       e.preventDefault();
       copySelected();
+    } else if (!mod && !e.altKey && key === 's') {
+      // S: cut the selected audio clips at the playhead.
+      if (splitSelectedAtPlayhead()) e.preventDefault();
+    } else if (!mod && !e.altKey && key === 'r') {
+      // R: play the selected audio clips backwards (again: forwards).
+      if (reverseSelected()) e.preventDefault();
     } else if (!mod && !e.altKey && /^[a-z]$/i.test(e.key)) {
       // A–H: the pattern the blocks play.
       if (setSelectedBank(e.key.toUpperCase().charCodeAt(0) - 65)) e.preventDefault();
@@ -1110,8 +1362,8 @@ import { loadWaveform, waveformOf } from '../../samples/waveforms.svelte';
     aria-label="Playhead position"
     aria-valuemin={0}
     aria-valuemax={timeline.end}
-    aria-valuenow={shownBeat}
-    aria-valuetext={formatPosition(shownBeat)}
+    aria-valuenow={ariaBeat}
+    aria-valuetext={formatPosition(ariaBeat)}
     style:cursor
     onpointerdown={onrulerpointerdown}
     onpointermove={onrulerpointermove}
@@ -1137,7 +1389,7 @@ import { loadWaveform, waveformOf } from '../../samples/waveforms.svelte';
       {/each}
       <div class="end-shade" style:left={`${timeline.end * ppb}px`}></div>
       <div class="end-flag" style:left={`${timeline.end * ppb}px`} title={`End of the song: ${formatLength(timeline.end)}`}>End</div>
-      <div class="playhead-mark" style:left={`${shownBeat * ppb}px`}></div>
+      <div class="playhead-mark" style:transform={`translateX(${shownBeat * ppb}px)`}></div>
     </div>
   </div>
 
@@ -1234,6 +1486,9 @@ import { loadWaveform, waveformOf } from '../../samples/waveforms.svelte';
                 title="Show this sequencer in its patch"
                 onclick={() => showModule(t.patch.id, r.module.id)}>↗</button
               >
+              {#each r.def?.gates ?? [] as g (g.meter)}
+                <GateLed patch={t.patch.id} module={r.module.id} meter={g.meter} label={g.label} />
+              {/each}
             </div>
           {/each}
           {#if !timelineView.folded[t.patch.id]}
@@ -1414,6 +1669,11 @@ import { loadWaveform, waveformOf } from '../../samples/waveforms.svelte';
               {@const selected = isClipSelected(t.id, c.id)}
               {@const wave = clipWave(c)}
               {@const missing = library.loaded && !sampleOf(c.sample)}
+              {@const cutAt = splitLineAt(t, c)}
+              {@const fades = audioFades(c)}
+              {@const bends = audioFadeBends(c)}
+              {@const gain = audioGain(c)}
+              {@const gainDrag = blockDrag?.kind === 'audio-gain' && blockDrag.clip === c}
               <div
                 class="block audio"
                 class:selected
@@ -1430,10 +1690,18 @@ import { loadWaveform, waveformOf } from '../../samples/waveforms.svelte';
                   ? `${c.name}: this sample is not in the library on this computer, so it is silent. Add it again with the same name to hear it.`
                   : `${c.name}: ${formatPosition(c.start)} – ${formatPosition(c.start + c.length)} (${formatLength(c.length)})`}
                 onpointerdown={(e) => onaudiopointerdown(e, t, c)}
+                onpointermove={(e) => onaudiopointermove(e, t, c)}
+                onpointerleave={() => (splitHover = null)}
+                ondblclick={(e) => {
+                  const part = (e.target as HTMLElement).dataset;
+                  const which = part['fade'];
+                  if (which === 'in' || which === 'out') setAudioFade(c, which, 0);
+                  else if (part['gain'] !== undefined) setAudioGain(c, 1);
+                }}
                 oncontextmenu={(e) => {
                   e.preventDefault();
                   selectClip(t.id, c.id);
-                  audioMenu = { x: e.clientX, y: e.clientY, track: t, clip: c };
+                  audioMenu = { x: e.clientX, y: e.clientY, track: t, clip: c, at: snap(bodyBeat(e), unitOf(e)) };
                 }}
               >
                 {#if wave}
@@ -1443,14 +1711,64 @@ import { loadWaveform, waveformOf } from '../../samples/waveforms.svelte';
                     preserveAspectRatio="none"
                     style:left={`${wave.x - 1}px`}
                     style:width={`${wave.w}px`}
+                    style:transform={gain !== 1 ? `scaleY(${gain})` : undefined}
                     aria-hidden="true"
                   >
                     <polygon points={wave.points} />
                   </svg>
                 {/if}
-                <span class="clip-name">{missing ? `${c.name} (missing)` : c.name}</span>
+                {#if cutAt !== null}
+                  <span class="split-line" style:left={`${(cutAt - c.start) * ppb}px`}></span>
+                {/if}
+                {#if fades.fadeIn > 0}
+                  {@const curve = fadeCurve('in', bends.in)}
+                  <svg class="fade" style:left="0" style:width={`${fades.fadeIn * ppb}px`} viewBox="0 0 1 1" preserveAspectRatio="none" aria-hidden="true">
+                    <polygon points={curve.shade} />
+                    <polyline class="fade-line" points={curve.line} />
+                    <polyline class="bend-hit" data-bend="in" points={curve.line}><title>Drag up or down to bend the fade (Shift: finer), Ctrl+click: straight</title></polyline>
+                  </svg>
+                {/if}
+                {#if fades.fadeOut > 0}
+                  {@const curve = fadeCurve('out', bends.out)}
+                  <svg class="fade" style:right="0" style:width={`${fades.fadeOut * ppb}px`} viewBox="0 0 1 1" preserveAspectRatio="none" aria-hidden="true">
+                    <polygon points={curve.shade} />
+                    <polyline class="fade-line" points={curve.line} />
+                    <polyline class="bend-hit" data-bend="out" points={curve.line}><title>Drag up or down to bend the fade (Shift: finer), Ctrl+click: straight</title></polyline>
+                  </svg>
+                {/if}
+                <span
+                  class="gain-strip"
+                  class:active={gainDrag}
+                  data-gain
+                  style:top={`${CLIP_NAME_H}px`}
+                  style:cursor={GAIN_CURSOR}
+                  title={`Clip volume ${formatGainDb(gain)}: drag up or down (Shift: finer), double-click for 0 dB`}
+                ></span>
+                {#each loopMarks(c) as x (x)}
+                  <span class="loop-mark" style:left={`${x}px`}></span>
+                {/each}
+                <span class="clip-name" data-grab
+                  >{#if c.reverse}<span class="clip-flag" title="Plays backwards">◂</span>{/if}{#if c.loop}<span
+                      class="clip-flag"
+                      title="Loops">↻</span
+                    >{/if}{missing ? `${c.name} (missing)` : c.name}</span
+                >
                 <span class="edge start" data-edge="start"></span>
                 <span class="edge end" data-edge="end"></span>
+                <span
+                  class="fade-handle in"
+                  class:set={fades.fadeIn > 0}
+                  data-fade="in"
+                  style:left={`${fades.fadeIn * ppb}px`}
+                  title="Fade in: drag to change, double-click to remove"
+                ></span>
+                <span
+                  class="fade-handle out"
+                  class:set={fades.fadeOut > 0}
+                  data-fade="out"
+                  style:right={`${fades.fadeOut * ppb}px`}
+                  title="Fade out: drag to change, double-click to remove"
+                ></span>
               </div>
             {/each}
             {#if dropOn?.track === t.id}
@@ -1468,7 +1786,7 @@ import { loadWaveform, waveformOf } from '../../samples/waveforms.svelte';
         <div class="loop-shade" style:left={`${loop.start * ppb}px`} style:width={`${(loop.end - loop.start) * ppb}px`}></div>
       {/if}
       <div class="end-shade" style:left={`${timeline.end * ppb}px`}></div>
-      <div class="playhead" style:left={`${shownBeat * ppb}px`}></div>
+      <div class="playhead" style:transform={`translateX(${shownBeat * ppb}px)`}></div>
       {#if selectBox}
         <div class="select-box" style:left={`${selectBox.x}px`} style:top={`${selectBox.y}px`} style:width={`${selectBox.w}px`} style:height={`${selectBox.h}px`}></div>
       {/if}
@@ -1479,6 +1797,12 @@ import { loadWaveform, waveformOf } from '../../samples/waveforms.svelte';
   <div class="overview-label">Overview</div>
   <TrackOverview {viewW} {shownBeat} onview={setView} onfit={fitSong} />
 </main>
+
+{#if gainTip && blockDrag?.kind === 'audio-gain'}
+  <div class="gain-tip" style:left={`${gainTip.x + 16}px`} style:top={`${gainTip.y - 8}px`}>
+    {formatGainDb(audioGain(blockDrag.clip))}
+  </div>
+{/if}
 
 {#if menu}
   {@const m = menu}
@@ -1550,6 +1874,46 @@ import { loadWaveform, waveformOf } from '../../samples/waveforms.svelte';
   {@const m = audioMenu}
   <div class="backdrop" role="presentation" onpointerdown={() => (audioMenu = null)} oncontextmenu={(e) => e.preventDefault()}></div>
   <div class="menu" role="menu" use:placeMenu={{ x: m.x, y: m.y }}>
+    <button
+      type="button"
+      role="menuitem"
+      title="Cut the clip in two where you right-clicked"
+      onclick={() => {
+        splitAudio(m.track, m.clip, m.at);
+        audioMenu = null;
+      }}>Split here</button
+    >
+    <button
+      type="button"
+      role="menuitem"
+      title="Cut the clip in two at the playhead"
+      onclick={() => {
+        splitAudio(m.track, m.clip, shownBeat);
+        audioMenu = null;
+      }}>Split at playhead <kbd>S</kbd></button
+    >
+    <div class="menu-sep" role="separator"></div>
+    <button
+      type="button"
+      role="menuitemcheckbox"
+      aria-checked={!!m.clip.reverse}
+      title="Play the clip backwards"
+      onclick={() => {
+        reverseSelected();
+        audioMenu = null;
+      }}>{m.clip.reverse ? '✓ ' : ''}Reverse <kbd>R</kbd></button
+    >
+    <button
+      type="button"
+      role="menuitemcheckbox"
+      aria-checked={!!m.clip.loop}
+      title="Repeat the sample from where the clip starts in it to its end; drag the clip's end as far as you like"
+      onclick={() => {
+        loopSelected();
+        audioMenu = null;
+      }}>{m.clip.loop ? '✓ ' : ''}Loop</button
+    >
+    <div class="menu-sep" role="separator"></div>
     <button
       type="button"
       role="menuitem"
@@ -1760,9 +2124,12 @@ import { loadWaveform, waveformOf } from '../../samples/waveforms.svelte';
     border-radius: 3px 0 0 3px;
     pointer-events: none;
   }
+  /* The playheads move with a transform on their own layer, so moving them redraws nothing else. */
   .playhead-mark {
     position: absolute;
     bottom: 0;
+    left: 0;
+    will-change: transform;
     width: 0;
     height: 0;
     margin-left: -6px;
@@ -2165,10 +2532,118 @@ import { loadWaveform, waveformOf } from '../../samples/waveforms.svelte';
   .track.silent .block.audio {
     opacity: 0.4;
   }
+  /* Audio clips move by their name strip only; the waveform is for placing the playhead and cuts. */
   .block.audio {
     padding: 0;
     background: color-mix(in srgb, var(--track-color) 34%, var(--surface-module));
     border-color: color-mix(in srgb, var(--track-color) 80%, black);
+    cursor: text;
+  }
+  .block.audio.moving,
+  .block.audio.moving .clip-name {
+    cursor: grabbing;
+  }
+  /* Where a cut would go: follows the pointer over the waveform, stays while the menu is open. */
+  .split-line {
+    position: absolute;
+    top: 15px;
+    bottom: 0;
+    width: 0;
+    margin-left: -1px;
+    border-left: 1px dashed var(--text-strong);
+    pointer-events: none;
+    z-index: 1;
+  }
+  :global(html.dragging) .split-line {
+    display: none;
+  }
+  /* A fade: the part above its line is shaded, over the waveform. */
+  .block.audio .fade {
+    position: absolute;
+    top: 15px;
+    height: calc(100% - 15px);
+    pointer-events: none;
+    overflow: visible;
+  }
+  .block.audio .fade polygon {
+    fill: rgb(0 0 0 / 0.4);
+  }
+  .block.audio .fade .fade-line {
+    fill: none;
+    stroke: var(--text-strong);
+    stroke-width: 1;
+    vector-effect: non-scaling-stroke;
+  }
+  /* A wider, invisible line over the fade's line, to grab and bend it. */
+  .block.audio .fade .bend-hit {
+    fill: none;
+    stroke: transparent;
+    stroke-width: 10;
+    vector-effect: non-scaling-stroke;
+    pointer-events: stroke;
+    cursor: ns-resize;
+  }
+  :global(html:not(.dragging)) .block.audio .fade:has(.bend-hit:hover) .fade-line {
+    stroke-width: 2;
+  }
+  /* The fade handles: just under the name strip, at the end of each fade. Shown when the pointer is
+     on the clip or the clip is selected; a set fade also shows by its line. */
+  .fade-handle {
+    position: absolute;
+    top: 15px;
+    z-index: 3;
+    width: 7px;
+    height: 7px;
+    border: 1px solid var(--text-strong);
+    background: color-mix(in srgb, var(--track-color) 60%, var(--surface-module));
+    cursor: ew-resize;
+    opacity: 0;
+  }
+  .fade-handle.in.set {
+    transform: translateX(-50%);
+  }
+  .fade-handle.out.set {
+    transform: translateX(50%);
+  }
+  .block.audio:hover .fade-handle,
+  .block.audio.selected .fade-handle {
+    opacity: 1;
+  }
+  /* A slightly larger area to grab than the square shows, so the volume strip beside it is not hit. */
+  .fade-handle::before {
+    content: '';
+    position: absolute;
+    inset: -4px;
+  }
+  .fade-handle:hover {
+    background: var(--text-strong);
+  }
+  /* The clip volume strip, just under the name: grab it and drag up or down (as in other DAWs, the
+     waveform shows the volume, there is no line). It lights up a little under the pointer. */
+  .gain-strip {
+    position: absolute;
+    left: 8px;
+    right: 8px;
+    height: 8px;
+    z-index: 2;
+  }
+  :global(html:not(.dragging)) .block.audio:not(:has(.fade-handle:hover)) .gain-strip:hover,
+  .gain-strip.active {
+    background: rgb(255 255 255 / 0.14);
+  }
+  /* The clip volume in dB next to the pointer, while it is dragged. */
+  .gain-tip {
+    position: fixed;
+    z-index: 100000;
+    padding: 0 5px;
+    border-radius: 3px;
+    background: rgb(0 0 0 / 0.75);
+    color: var(--text-strong);
+    font-family: var(--font-mono);
+    font-size: var(--text-xs);
+    line-height: 16px;
+    white-space: nowrap;
+    pointer-events: none;
   }
   :global(html:not(.dragging)) .block.audio:hover {
     background: color-mix(in srgb, var(--track-color) 46%, var(--surface-module));
@@ -2205,6 +2680,20 @@ import { loadWaveform, waveformOf } from '../../samples/waveforms.svelte';
     opacity: 0.8;
   }
   /* The name sits in a strip above the waveform, so the two do not run into each other. */
+  /* Where a looping clip starts its sample part over again. */
+  .loop-mark {
+    position: absolute;
+    top: 15px;
+    bottom: 0;
+    width: 0;
+    border-left: 1px dashed rgb(255 255 255 / 0.35);
+    pointer-events: none;
+  }
+  /* Small signs before the clip's name: reversed, looping. */
+  .clip-flag {
+    margin-right: 4px;
+    pointer-events: none;
+  }
   .block.audio .clip-name {
     position: absolute;
     top: 0;
@@ -2220,7 +2709,10 @@ import { loadWaveform, waveformOf } from '../../samples/waveforms.svelte';
     line-height: 15px;
     text-overflow: ellipsis;
     white-space: nowrap;
-    pointer-events: none;
+    cursor: grab;
+  }
+  :global(html:not(.dragging)) .block.audio .clip-name:hover {
+    background: rgb(0 0 0 / 0.45);
   }
 
   /* ---------- Block menu ---------- */
@@ -2323,6 +2815,8 @@ import { loadWaveform, waveformOf } from '../../samples/waveforms.svelte';
     position: absolute;
     top: 0;
     bottom: 0;
+    left: 0;
+    will-change: transform;
     width: 2px;
     margin-left: -1px;
     background: var(--signal-audio);

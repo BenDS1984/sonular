@@ -145,8 +145,29 @@ export interface AudioClip {
   name: string;
   start: number;
   length: number;
-  /** Where in the sample the clip starts, in seconds. */
+  /**
+   * Where in the sample the clip starts, in seconds. For a reversed clip this, and `loop`, count
+   * from the end of the sample (as if the sample itself were reversed).
+   */
   offset: number;
+  /** Plays the sample backwards. */
+  reverse?: true;
+  /**
+   * Repeats a part of the sample (seconds, from `start` up to `end`) for as long as the clip lasts:
+   * the clip plays from `offset` on and goes round to `start` whenever it reaches `end`.
+   */
+  loop?: { start: number; end: number };
+  /**
+   * Fade in and fade out, in beats (straight lines; none when left out). They may be longer than a
+   * shortened clip has room for: `audioFades` gives the part that applies.
+   */
+  fadeIn?: number;
+  fadeOut?: number;
+  /** How each fade is bent: its level halfway through (0.5 = straight, when left out). */
+  fadeInBend?: number;
+  fadeOutBend?: number;
+  /** The clip's own volume, as a factor (0 = silent, up to +12 dB); 1 (0 dB) when left out. */
+  gain?: number;
 }
 
 /** A timeline track that plays samples, with its own channel in the mixer. */

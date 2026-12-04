@@ -4,6 +4,8 @@
  * "<patch id>/<module id>", and each patch's Channel is a sink on the master bus.
  */
 import type { ModuleDefinition } from '../modules/types';
+import { audioFadeBends, audioFades, audioGain } from '../patch/audioTracks';
+import { FADE_LINEAR, fadePower } from './core/fadeCurve';
 import { CHANNEL_TYPE } from '../patch/operations';
 import { holdsSteps } from '../patch/timeline';
 import type { AudioTrack, Patch, Project } from '../patch/types';
@@ -65,7 +67,27 @@ export const audioNodeId = (trackId: string) => nodeIdOf('audio', trackId);
 /** An audio track's sample clips as the engine takes them, sorted by start. */
 export function engineAudioClips(track: AudioTrack): EngineAudioClip[] {
   return track.clips
-    .map((c) => ({ sample: c.sample, start: c.start, end: c.start + c.length, offset: c.offset }))
+    .map((c) => {
+      const clip: EngineAudioClip = { sample: c.sample, start: c.start, end: c.start + c.length, offset: c.offset };
+      const { fadeIn, fadeOut } = audioFades(c);
+      const bends = audioFadeBends(c);
+      if (fadeIn > 0) {
+        clip.fadeIn = fadeIn;
+        if (bends.in !== FADE_LINEAR) clip.fadeInPower = fadePower(bends.in);
+      }
+      if (fadeOut > 0) {
+        clip.fadeOut = fadeOut;
+        if (bends.out !== FADE_LINEAR) clip.fadeOutPower = fadePower(bends.out);
+      }
+      const gain = audioGain(c);
+      if (gain !== 1) clip.gain = gain;
+      if (c.reverse) clip.reverse = true;
+      if (c.loop) {
+        clip.loopStart = c.loop.start;
+        clip.loopEnd = c.loop.end;
+      }
+      return clip;
+    })
     .sort((a, b) => a.start - b.start);
 }
 

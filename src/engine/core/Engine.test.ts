@@ -245,6 +245,23 @@ describe('Engine', () => {
     expect(m.peakL).toBeCloseTo(2);
   });
 
+  it('with the limiter on, keeps the master under full scale without clipping', () => {
+    const { render, engine } = setup({
+      nodes: [
+        { id: 'c', kind: 'const', params: { value: 2 } },
+        { id: 'master', kind: 'master' },
+      ],
+      connections: [wire('c', 'master')],
+    });
+    engine.setLimiter(true, true);
+    let peak = 0;
+    for (let b = 0; b < 20; b++) for (const v of render().L) peak = Math.max(peak, Math.abs(v));
+    expect(peak).toBeLessThanOrEqual(LIMITER_CEILING + 1e-6);
+    const m = engine.takeMeters();
+    expect(m.clipped).toBe(false);
+    expect(m.limiterGain).toBeLessThan(0.5);
+  });
+
   it('lets the master meter fall back gradually, like the channel meters', () => {
     const { render, engine } = setup({
       nodes: [
