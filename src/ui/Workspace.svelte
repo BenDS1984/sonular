@@ -18,6 +18,7 @@
   import ModuleView from './workspace/ModuleView.svelte';
   import CableLayer from './workspace/CableLayer.svelte';
   import ZoomControls from './workspace/ZoomControls.svelte';
+  import SyncSwitch from './workspace/SyncSwitch.svelte';
   import Minimap from './workspace/Minimap.svelte';
   import ModuleMenu from './workspace/ModuleMenu.svelte';
   import { prefs } from './prefs.svelte';
@@ -351,6 +352,9 @@
   {/if}
 
   <ModuleMenu />
+
+  <SyncSwitch />
+
   <ZoomControls
     zoom={view.zoom}
     onzoom={zoomCentered}
