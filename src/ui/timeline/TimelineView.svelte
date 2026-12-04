@@ -58,7 +58,10 @@ import TrackLevel from '../components/TrackLevel.svelte';
     removeAudioClip,
     removeAudioTrack,
     renameAudioTrack,
+    audioTrackHeight,
+    AUDIO_TRACK_HEIGHT,
     secondsToBeats,
+    setAudioTrackHeight,
     trimAudioStart,
   } from '../../patch/audioTracks';
   import type { AudioClip, AudioTrack, AutomationLane, Clip, Patch } from '../../patch/types';
@@ -67,6 +70,7 @@ import TrackLevel from '../components/TrackLevel.svelte';
   import { sampleDrag } from '../browser/browserPanel.svelte';
   import { showToast } from '../toast.svelte';
   import { clipWavePoints } from './clipWave';
+  import TrackOverview from './TrackOverview.svelte';
 import { waveColumns, waveShape } from '../../samples/waveform';
 import { loadWaveform, waveformOf } from '../../samples/waveforms.svelte';
   import AutomationLaneRow from './AutomationLaneRow.svelte';
@@ -92,6 +96,8 @@ import { loadWaveform, waveformOf } from '../../samples/waveforms.svelte';
     clampPpb,
     formatLength,
     formatPosition,
+    formatTime,
+    timeStep,
     labelEvery,
     showsBeats,
     showsSixteenths,
@@ -101,16 +107,17 @@ import { loadWaveform, waveformOf } from '../../samples/waveforms.svelte';
   } from './timelineGeometry';
   import { timelineView } from './timelineScreen.svelte';
 
-  const TRACK_H = 26;
-  const ROW_H = 44;
-  const EMPTY_H = 28;
+  /**
+   * Every track starts with one line: the header (name, level, mute, solo) at the left, with the
+   * empty band of the track at the right. A patch's sequencers each get their own row below it; an
+   * audio track is one taller line, because its lane shows the waveform.
+   */
+  const PATCH_H = 36;
+  const SEQ_H = 40;
   const LOOP_H = 14;
   const EDGE_PX = 6;
-  /** Height of an audio track's row, and of the strip with the "+ Audio track" button. */
-  const AUDIO_H = 56;
+  /** Height of the strip with the "+ Audio track" button. */
   const ADD_H = 36;
-  /** Height of the strip with a patch track's meter and level. */
-  const MIX_H = 28;
 
   // The library tells which samples exist (waveforms, missing samples).
   void loadLibrary();
@@ -136,6 +143,27 @@ import { loadWaveform, waveformOf } from '../../samples/waveforms.svelte';
   function onresizeend() {
     if (laneResize) endDragLook();
     laneResize = null;
+  }
+
+  // ---------- Audio track heights: drag the bottom edge of a track, double-click it for the standard height ----------
+  let audioResize: { track: AudioTrack; y0: number; h0: number } | null = $state(null);
+
+  function onaudioresizedown(e: PointerEvent, track: AudioTrack) {
+    if (e.button !== 0) return;
+    e.preventDefault();
+    e.stopPropagation();
+    (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+    audioResize = { track, y0: e.clientY, h0: audioTrackHeight(track) };
+    startDragLook('ns-resize');
+  }
+
+  function onaudioresizemove(e: PointerEvent) {
+    if (audioResize) setAudioTrackHeight(audioResize.track, audioResize.h0 + e.clientY - audioResize.y0);
+  }
+
+  function onaudioresizeend() {
+    if (audioResize) endDragLook();
+    audioResize = null;
   }
 
   // ---------- Tracks ----------
@@ -245,16 +273,34 @@ import { loadWaveform, waveformOf } from '../../samples/waveforms.svelte';
     });
   }
 
-  /** Ctrl + wheel zooms around the pointer; the ruler scrolls sideways with the plain wheel. */
+  /**
+   * Ctrl + wheel zooms around the pointer; the ruler scrolls sideways with the plain wheel. The
+   * tracks scroll sideways with Shift + wheel or a sideways touchpad swipe (done here, as the
+   * tracks area hides its sideways scrollbar).
+   */
   function onwheel(e: WheelEvent, area: 'body' | 'ruler') {
     if (e.ctrlKey || e.metaKey) {
       e.preventDefault();
       const rect = body?.getBoundingClientRect();
       zoomTo(Math.exp(-e.deltaY * 0.0015), rect ? e.clientX - rect.left : viewW / 2);
-    } else if (area === 'ruler' && body) {
+    } else if (!body) {
+      return;
+    } else if (area === 'ruler' || e.shiftKey) {
       e.preventDefault();
-      body.scrollLeft += e.deltaY || e.deltaX;
+      body.scrollLeft += Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY;
+    } else if (e.deltaX !== 0) {
+      body.scrollLeft += e.deltaX;
     }
+  }
+
+  /** Show a zoom and scroll position, as chosen in the overview at the bottom. */
+  function setView(next: number, scrollLeft: number) {
+    timelineView.ppb = clampPpb(next);
+    requestAnimationFrame(() => {
+      if (!body) return;
+      body.scrollLeft = Math.max(0, scrollLeft);
+      onscroll();
+    });
   }
 
   /** Zoom so the whole song fits the window. */
@@ -276,6 +322,21 @@ import { loadWaveform, waveformOf } from '../../samples/waveforms.svelte';
     const bars: number[] = [];
     for (let b = first; b <= last; b += every) bars.push(b);
     return bars;
+  });
+
+  /** The time labels at the bottom of the ruler (in seconds, spaced by zoom), for the part in view. */
+  const visibleTimes = $derived.by(() => {
+    const pxPerSecond = (ppb * project.tempo) / 60;
+    const step = timeStep(pxPerSecond);
+    const first = Math.floor(timelineView.scrollLeft / pxPerSecond / step);
+    const last = Math.ceil((timelineView.scrollLeft + viewW) / pxPerSecond / step);
+    const labels: { x: number; text: string }[] = [];
+    for (let i = first; i <= last; i++) {
+      const seconds = i * step;
+      if (seconds * pxPerSecond > contentW) break;
+      labels.push({ x: seconds * pxPerSecond, text: formatTime(seconds, step) });
+    }
+    return labels;
   });
 
   // ---------- Playhead ----------
@@ -624,6 +685,15 @@ import { loadWaveform, waveformOf } from '../../samples/waveforms.svelte';
     return keys;
   }
 
+  // The "⋯" menu of a track: Free mode and automation (patch), or removing it (audio).
+  let trackMenu: { x: number; y: number; above: number; patch?: Patch; track?: AudioTrack } | null = $state(null);
+
+  /** What a block says: "Pattern A", or just the letter when the block is narrow. */
+  function blockLabel(c: Clip): string {
+    const letter = bankLetter(c.bank);
+    return c.length * ppb >= 64 ? `Pattern ${letter}` : letter;
+  }
+
   // Right-click menu on an audio clip.
   let audioMenu: { x: number; y: number; track: AudioTrack; clip: AudioClip } | null = $state(null);
 
@@ -906,6 +976,7 @@ import { loadWaveform, waveformOf } from '../../samples/waveforms.svelte';
     if (e.key === 'Escape') {
       menu = null;
       audioMenu = null;
+      trackMenu = null;
       laneMenu = null;
       addMenu = null;
       clearClipSelection();
@@ -956,6 +1027,25 @@ import { loadWaveform, waveformOf } from '../../samples/waveforms.svelte';
 </script>
 
 <main class="timeline" aria-label="Timeline" style:--ppb={`${ppb}px`} style:--bar={`${ppb * BEATS_PER_BAR}px`}>
+  {#snippet audioResizer(track: AudioTrack)}
+    <div
+      class="lane-resize"
+      class:active={audioResize?.track === track}
+      role="separator"
+      aria-orientation="horizontal"
+      aria-label="Track height"
+      title="Drag to change the track's height; double-click for the standard height"
+      onpointerdown={(e) => onaudioresizedown(e, track)}
+      onpointermove={onaudioresizemove}
+      onpointerup={onaudioresizeend}
+      onpointercancel={onaudioresizeend}
+      ondblclick={(e) => {
+        e.stopPropagation();
+        setAudioTrackHeight(track, AUDIO_TRACK_HEIGHT);
+      }}
+    ></div>
+  {/snippet}
+
   {#snippet resizer(patch: Patch, lane: AutomationLane)}
     <div
       class="lane-resize"
@@ -1042,6 +1132,9 @@ import { loadWaveform, waveformOf } from '../../samples/waveforms.svelte';
       {#each visibleBars as bar (bar)}
         <span class="bar-label" style:left={`${bar * BEATS_PER_BAR * ppb}px`}>{bar + 1}</span>
       {/each}
+      {#each visibleTimes as tm (tm.x)}
+        <span class="time-label" style:left={`${tm.x}px`}>{tm.text}</span>
+      {/each}
       <div class="end-shade" style:left={`${timeline.end * ppb}px`}></div>
       <div class="end-flag" style:left={`${timeline.end * ppb}px`} title={`End of the song: ${formatLength(timeline.end)}`}>End</div>
       <div class="playhead-mark" style:left={`${shownBeat * ppb}px`}></div>
@@ -1053,7 +1146,7 @@ import { loadWaveform, waveformOf } from '../../samples/waveforms.svelte';
     <div class="heads-inner" bind:this={heads} style:transform={`translateY(${-timelineView.scrollTop}px)`}>
       {#each tracks as t (t.patch.id)}
         <div class="track-head" style:--track-color={channelColor(t.patch.color)}>
-          <div class="track-name" style:height={`${TRACK_H}px`} title={t.patch.name}>
+          <div class="track-line" style:height={`${PATCH_H}px`} title={t.patch.name}>
             {#if t.lanes.length > 0}
               <button
                 type="button"
@@ -1068,30 +1161,28 @@ import { loadWaveform, waveformOf } from '../../samples/waveforms.svelte';
               <span class="dot" aria-hidden="true"></span>
             {/if}
             <span class="name">{t.patch.name}</span>
-            <button
-              type="button"
-              class="free-toggle"
-              class:on={t.patch.free}
-              aria-pressed={!!t.patch.free}
-              title={t.patch.free
-                ? 'Free: this patch ignores the timeline and its sequencers play the pattern chosen on the module. Click to follow the timeline again.'
-                : 'Follows the timeline. Click for Free: ignore the blocks and play the pattern chosen on the module.'}
-              onclick={() => {
-                if (t.patch.free) delete t.patch.free;
-                else t.patch.free = true;
-              }}>Free</button
-            >
-            <button
-              type="button"
-              class="add-lane"
-              aria-label={`Add automation to ${t.patch.name}`}
-              title="Add automation: choose a control of this patch"
-              aria-haspopup="menu"
-              onclick={(e) => {
-                const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
-                addMenu = { x: r.left, y: r.bottom + 4, above: r.top - 4, patch: t.patch };
-              }}>+</button
-            >
+            {#if t.patch.free}
+              <button
+                type="button"
+                class="free-toggle on"
+                aria-pressed="true"
+                title="Free: this patch ignores the timeline and its sequencers play the pattern chosen on the module. Click to follow the timeline again."
+                onclick={() => delete t.patch.free}>Free</button
+              >
+            {/if}
+            {#if channelOf(t.patch)}
+              {@const ch = channelOf(t.patch)!}
+              <div class="level-slot">
+                <TrackLevel
+                  value={shownValue(ch, 'level')}
+                  onchange={(v) => setControl(ch, 'level', v)}
+                  defaultValue={channelDefaultLevel}
+                  meterL={meterValueIn(t.patch.id, ch.id, 'meterL')}
+                  meterR={meterValueIn(t.patch.id, ch.id, 'meterR')}
+                  label={`Level of ${t.patch.name}`}
+                />
+              </div>
+            {/if}
             <button
               type="button"
               class="mini mute"
@@ -1108,33 +1199,31 @@ import { loadWaveform, waveformOf } from '../../samples/waveforms.svelte';
               title={isOn(t.patch, 'solo') ? 'Soloed' : 'Solo this patch'}
               onclick={() => toggleChannel(t.patch, 'solo')}>S</button
             >
-          </div>
-          <!-- The level and meter of the patch's Channel: the same as the mixer's fader and meter. -->
-          <div class="mix-row" style:height={`${MIX_H}px`}>
-            {#if channelOf(t.patch)}
-              {@const ch = channelOf(t.patch)!}
-              <TrackLevel
-                value={shownValue(ch, 'level')}
-                onchange={(v) => setControl(ch, 'level', v)}
-                defaultValue={channelDefaultLevel}
-                meterL={meterValueIn(t.patch.id, ch.id, 'meterL')}
-                meterR={meterValueIn(t.patch.id, ch.id, 'meterR')}
-                label={`Level of ${t.patch.name}`}
-              />
-            {/if}
+            <button
+              type="button"
+              class="mini more"
+              aria-label={`More for ${t.patch.name}`}
+              title="Free mode and automation"
+              aria-haspopup="menu"
+              onclick={(e) => {
+                const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
+                trackMenu = { x: r.left, y: r.bottom + 4, above: r.top - 4, patch: t.patch };
+              }}>⋯</button
+            >
           </div>
           {#each t.rows as r (r.module.id)}
             <div
               class="row-name"
               class:flash={flash.row === `${t.patch.id}:${r.module.id}`}
               data-row={`${t.patch.id}:${r.module.id}`}
-              style:height={`${ROW_H}px`}
+              style:height={`${SEQ_H}px`}
             >
               <EditableName
                 text={r.label}
                 value={r.module.name ?? ''}
                 placeholder={r.numbered}
                 label="Sequencer name"
+                pencil={false}
                 title={moduleTooltip(r.def, r.module)}
                 onrename={(name) => renameModule(r.module, name)}
               />
@@ -1146,8 +1235,6 @@ import { loadWaveform, waveformOf } from '../../samples/waveforms.svelte';
                 onclick={() => showModule(t.patch.id, r.module.id)}>↗</button
               >
             </div>
-          {:else}
-            <div class="row-name empty" style:height={`${EMPTY_H}px`}>No sequencer</div>
           {/each}
           {#if !timelineView.folded[t.patch.id]}
             {#each t.lanes as l (`${l.lane.module}:${l.lane.param}`)}
@@ -1186,24 +1273,27 @@ import { loadWaveform, waveformOf } from '../../samples/waveforms.svelte';
       {/each}
       {#each project.audioTracks as t (t.id)}
         <div class="track-head" style:--track-color={channelColor(t.color)}>
-          <div class="track-name" style:height={`${TRACK_H}px`} title={t.name}>
+          <div class="track-line" style:height={`${audioTrackHeight(t)}px`} title={t.name}>
             <span class="dot" aria-hidden="true"></span>
             <span class="name-slot">
-            <EditableName
-              text={t.name}
-              value={t.name}
-              label="Audio track name"
-              title="Audio track: drag samples from the browser onto it"
-              onrename={(name) => renameAudioTrack(t, name)}
-            />
+              <EditableName
+                text={t.name}
+                value={t.name}
+                label="Audio track name"
+                pencil={false}
+                title="Audio track: drag samples from the browser onto it"
+                onrename={(name) => renameAudioTrack(t, name)}
+              />
             </span>
-            <button
-              type="button"
-              class="mini remove"
-              aria-label={`Remove ${t.name}`}
-              title="Remove this audio track (Ctrl+Z brings it back)"
-              onclick={() => removeAudioTrack(project, t.id)}>×</button
-            >
+            <div class="level-slot">
+              <TrackLevel
+                value={t.level}
+                onchange={(v) => (t.level = v)}
+                meterL={engineState.playing ? meterValueIn('audio', t.id, 'meterL') : 0}
+                meterR={engineState.playing ? meterValueIn('audio', t.id, 'meterR') : 0}
+                label={`Level of ${t.name}`}
+              />
+            </div>
             <button
               type="button"
               class="mini mute"
@@ -1220,18 +1310,18 @@ import { loadWaveform, waveformOf } from '../../samples/waveforms.svelte';
               title={t.solo ? 'Soloed' : 'Solo this track'}
               onclick={() => (t.solo = !t.solo)}>S</button
             >
-          </div>
-          <div class="mix-row" style:height={`${MIX_H}px`}>
-            <TrackLevel
-              value={t.level}
-              onchange={(v) => (t.level = v)}
-              meterL={engineState.playing ? meterValueIn('audio', t.id, 'meterL') : 0}
-              meterR={engineState.playing ? meterValueIn('audio', t.id, 'meterR') : 0}
-              label={`Level of ${t.name}`}
-            />
-          </div>
-          <div class="row-name audio-name" style:height={`${AUDIO_H}px`}>
-            {#if t.clips.length === 0}Drop samples here{/if}
+            <button
+              type="button"
+              class="mini more"
+              aria-label={`More for ${t.name}`}
+              title="Remove this track"
+              aria-haspopup="menu"
+              onclick={(e) => {
+                const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
+                trackMenu = { x: r.left, y: r.bottom + 4, above: r.top - 4, track: t };
+              }}>⋯</button
+            >
+            {@render audioResizer(t)}
           </div>
         </div>
       {/each}
@@ -1246,13 +1336,12 @@ import { loadWaveform, waveformOf } from '../../samples/waveforms.svelte';
     <div class="content" bind:this={content} class:beats={showsBeats(ppb)} class:sixteenths={showsSixteenths(ppb)} style:width={`${contentW}px`}>
       {#each tracks as t (t.patch.id)}
         <div class="track" class:free={t.patch.free} style:--track-color={channelColor(t.patch.color)}>
-          <div class="track-top" style:height={`${TRACK_H}px`}></div>
-          <div class="track-mix" style:height={`${MIX_H}px`}></div>
+          <div class="track-top" style:height={`${PATCH_H}px`}></div>
           {#each t.rows as r (r.module.id)}
             <!-- svelte-ignore a11y_no_static_element_interactions (drawing blocks is a pointer gesture) -->
             <div
               class="row"
-              style:height={`${ROW_H}px`}
+              style:height={`${SEQ_H}px`}
               aria-label={`${t.patch.name}: ${r.label}`}
               onpointerdown={onrowpointerdown}
               ondblclick={(e) => onrowdblclick(e, t.patch, r.module.id)}
@@ -1280,14 +1369,12 @@ import { loadWaveform, waveformOf } from '../../samples/waveforms.svelte';
                     menu = { x: e.clientX, y: e.clientY, patch: t.patch, clip: c };
                   }}
                 >
-                  <span class="bank-label">{c.length * ppb >= 64 ? `Pattern ${bankLetter(c.bank)}` : bankLetter(c.bank)}</span>
+                  <span class="bank-label">{blockLabel(c)}</span>
                   <span class="edge start" data-edge="start"></span>
                   <span class="edge end" data-edge="end"></span>
                 </div>
               {/each}
             </div>
-          {:else}
-            <div class="row empty" style:height={`${EMPTY_H}px`}></div>
           {/each}
           {#if !timelineView.folded[t.patch.id]}
             {#each t.lanes as l (`${l.lane.module}:${l.lane.param}`)}
@@ -1312,13 +1399,11 @@ import { loadWaveform, waveformOf } from '../../samples/waveforms.svelte';
       {/each}
       {#each project.audioTracks as t (t.id)}
         <div class="track" class:silent={t.mute} style:--track-color={channelColor(t.color)}>
-          <div class="track-top" style:height={`${TRACK_H}px`}></div>
-          <div class="track-mix" style:height={`${MIX_H}px`}></div>
           <!-- svelte-ignore a11y_no_static_element_interactions (drawing a selection and dropping samples are pointer gestures) -->
           <div
             class="row audio-row"
             class:drop={dropOn?.track === t.id}
-            style:height={`${AUDIO_H}px`}
+            style:height={`${audioTrackHeight(t)}px`}
             aria-label={`${t.name}: audio track`}
             onpointerdown={onrowpointerdown}
             ondragover={(e) => onaudiodragover(e, t)}
@@ -1371,6 +1456,10 @@ import { loadWaveform, waveformOf } from '../../samples/waveforms.svelte';
             {#if dropOn?.track === t.id}
               <div class="block audio ghost" style:left={`${dropOn.start * ppb}px`} style:width={`${dropOn.length * ppb}px`}></div>
             {/if}
+            {#if t.clips.length === 0}
+              <span class="drop-hint">Drop samples here</span>
+            {/if}
+            {@render audioResizer(t)}
           </div>
         </div>
       {/each}
@@ -1385,6 +1474,10 @@ import { loadWaveform, waveformOf } from '../../samples/waveforms.svelte';
       {/if}
     </div>
   </div>
+
+  <!-- The overview of the whole song: drag its window to move through the timeline -->
+  <div class="overview-label">Overview</div>
+  <TrackOverview {viewW} {shownBeat} onview={setView} onfit={fitSong} />
 </main>
 
 {#if menu}
@@ -1410,6 +1503,46 @@ import { loadWaveform, waveformOf } from '../../samples/waveforms.svelte';
     <div class="menu-sep" role="separator"></div>
     <button type="button" role="menuitem" onclick={() => copyBlock(m.patch, m.clip)}>Duplicate <kbd>Ctrl+D</kbd></button>
     <button type="button" role="menuitem" class="danger" onclick={() => deleteBlock(m.patch, m.clip)}>Delete <kbd>Del</kbd></button>
+  </div>
+{/if}
+
+{#if trackMenu}
+  {@const m = trackMenu}
+  <div class="backdrop" role="presentation" onpointerdown={() => (trackMenu = null)} oncontextmenu={(e) => e.preventDefault()}></div>
+  <div class="menu" role="menu" use:placeMenu={{ x: m.x, y: m.y, above: m.above }}>
+    {#if m.patch}
+      {@const patch = m.patch}
+      <button
+        type="button"
+        role="menuitemcheckbox"
+        aria-checked={!!patch.free}
+        title="A Free patch ignores the timeline: its sequencers play the pattern chosen on the module"
+        onclick={() => {
+          if (patch.free) delete patch.free;
+          else patch.free = true;
+          trackMenu = null;
+        }}>{patch.free ? '✓ ' : ''}Free (ignore the timeline)</button
+      >
+      <button
+        type="button"
+        role="menuitem"
+        onclick={() => {
+          addMenu = { x: m.x, y: m.y, above: m.above, patch };
+          trackMenu = null;
+        }}>Add automation…</button
+      >
+    {:else if m.track}
+      {@const track = m.track}
+      <button
+        type="button"
+        role="menuitem"
+        class="danger"
+        onclick={() => {
+          removeAudioTrack(project, track.id);
+          trackMenu = null;
+        }}>Remove track</button
+      >
+    {/if}
   </div>
 {/if}
 
@@ -1486,8 +1619,8 @@ import { loadWaveform, waveformOf } from '../../samples/waveforms.svelte';
 
 <style>
   .timeline {
-    --header-w: 224px;
-    --ruler-h: 36px;
+    --header-w: 280px;
+    --ruler-h: 50px;
     --grid-bar: rgb(255 255 255 / 0.1);
     --grid-beat: rgb(255 255 255 / 0.04);
     --grid-sixteenth: rgb(255 255 255 / 0.025);
@@ -1497,10 +1630,27 @@ import { loadWaveform, waveformOf } from '../../samples/waveforms.svelte';
     min-height: 0;
     display: grid;
     grid-template-columns: var(--header-w) 1fr;
-    grid-template-rows: var(--ruler-h) 1fr;
+    grid-template-rows: var(--ruler-h) 1fr auto;
     background: var(--bg-canvas);
     overflow: hidden;
     user-select: none;
+  }
+
+  /* ---------- Overview at the bottom ---------- */
+  .overview-label {
+    display: flex;
+    align-items: center;
+    padding: 0 12px;
+    background: var(--surface-bar);
+    border-top: 1px solid var(--border-default);
+    border-right: 1px solid var(--border-subtle);
+    color: var(--text-muted);
+    font-size: var(--text-xs);
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+  }
+  .timeline > :global(.overview) {
+    border-top: 1px solid var(--border-default);
   }
 
   /* ---------- Corner toolbar ---------- */
@@ -1582,6 +1732,20 @@ import { loadWaveform, waveformOf } from '../../samples/waveforms.svelte';
     color: var(--text-secondary);
     pointer-events: none;
   }
+  /* Time in seconds, under the bar numbers. */
+  .time-label {
+    position: absolute;
+    top: 31px;
+    height: 14px;
+    padding-left: 4px;
+    border-left: 1px solid var(--border-default);
+    font-family: var(--font-mono);
+    font-size: 10px;
+    line-height: 14px;
+    color: var(--text-muted);
+    white-space: nowrap;
+    pointer-events: none;
+  }
   .end-flag {
     position: absolute;
     top: 15px;
@@ -1619,15 +1783,27 @@ import { loadWaveform, waveformOf } from '../../samples/waveforms.svelte';
     border-bottom: 1px solid var(--border-default);
     border-left: 3px solid var(--track-color);
   }
-  .track-name {
+  /* One line per track: name, level, mute, solo and the "⋯" menu. */
+  .track-line {
+    position: relative;
     display: flex;
     align-items: center;
     gap: 6px;
-    padding: 0 8px;
+    padding: 0 6px 0 8px;
     font-size: var(--text-sm);
     font-weight: var(--weight-bold);
     color: var(--text-strong);
     background: color-mix(in srgb, var(--track-color) 14%, transparent);
+  }
+  .level-slot {
+    flex: 0 1 96px;
+    display: flex;
+    min-width: 64px;
+  }
+  .mini.more {
+    border-color: transparent;
+    background: transparent;
+    font-size: var(--text-sm);
   }
   .free-toggle {
     flex: none;
@@ -1664,7 +1840,8 @@ import { loadWaveform, waveformOf } from '../../samples/waveforms.svelte';
   .name,
   .name-slot {
     flex: 1;
-    min-width: 0;
+    /* The name keeps this much (the level slider gives way first). */
+    min-width: 46px;
   }
   .name {
     overflow: hidden;
@@ -1709,15 +1886,14 @@ import { loadWaveform, waveformOf } from '../../samples/waveforms.svelte';
       color: var(--text-strong);
     }
   }
-  .row-name.empty {
-    color: var(--text-muted);
-    font-style: italic;
-  }
 
   /* ---------- Tracks ---------- */
+  /* No sideways scrollbar: the overview below does that job. Sideways wheel scrolling is done in
+     onwheel, since overflow-x: hidden turns off the browser's own. */
   .body {
     position: relative;
-    overflow: auto;
+    overflow-x: hidden;
+    overflow-y: auto;
   }
   .content {
     position: relative;
@@ -1801,22 +1977,6 @@ import { loadWaveform, waveformOf } from '../../samples/waveforms.svelte';
   .lane-row.paused :global(svg) {
     opacity: 0.4;
   }
-  .add-lane {
-    flex: none;
-    width: 18px;
-    height: 18px;
-    padding: 0;
-    border: 1px solid var(--border-strong);
-    border-radius: var(--radius-sm);
-    background: var(--surface-control);
-    color: var(--text-default);
-    font-size: var(--text-sm);
-    line-height: 1;
-    cursor: pointer;
-  }
-  .add-lane:hover {
-    background: var(--surface-control-hover);
-  }
   .add-menu {
     max-height: min(420px, 70vh);
     overflow-y: auto;
@@ -1898,7 +2058,8 @@ import { loadWaveform, waveformOf } from '../../samples/waveforms.svelte';
   }
   .block.selected {
     border-color: var(--text-strong);
-    box-shadow: 0 0 0 1px var(--text-strong);
+    /* Inside the block: a ring outside it would be cut off at the left edge of the timeline. */
+    box-shadow: inset 0 0 0 1px var(--text-strong);
     z-index: 2;
   }
   .block.moving {
@@ -1962,20 +2123,18 @@ import { loadWaveform, waveformOf } from '../../samples/waveforms.svelte';
     background: color-mix(in srgb, var(--track-color) 55%, transparent);
     color: var(--text-strong);
   }
-  .mini.remove {
-    border-color: transparent;
-    background: transparent;
-    font-size: var(--text-sm);
+  .audio-row {
+    background: color-mix(in srgb, var(--track-color) 8%, transparent);
   }
-  .mix-row {
-    display: flex;
-    align-items: center;
-    padding: 0 8px 0 22px;
-    border-top: 1px solid var(--border-subtle);
-  }
-  .audio-name {
+  .drop-hint {
+    position: absolute;
+    left: 12px;
+    top: 50%;
+    transform: translateY(-50%);
     color: var(--text-muted);
+    font-size: var(--text-sm);
     font-style: italic;
+    pointer-events: none;
   }
   .add-audio {
     display: flex;
@@ -2141,9 +2300,6 @@ import { loadWaveform, waveformOf } from '../../samples/waveforms.svelte';
     font-family: var(--font-mono);
     font-size: var(--text-xs);
     color: var(--text-muted);
-  }
-  .row.empty {
-    background: rgb(0 0 0 / 0.12);
   }
   .loop-shade {
     position: absolute;
