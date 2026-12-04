@@ -1,5 +1,5 @@
 <!--
-  Bottom-left of the patch canvas: does this patch follow the timeline (Sync) or ignore it (Free)?
+  Bottom-right of the patch canvas, above the zoom controls: does this patch follow the timeline (Sync) or ignore it (Free)?
   The same setting as the Free button on the timeline and in the tab menu.
 -->
 <script lang="ts">
@@ -36,8 +36,9 @@
 <style>
   .sync {
     position: absolute;
-    left: var(--space-3);
-    bottom: var(--space-3);
+    /* Bottom-right, just above the zoom bar (34 px high), so the browser panel never covers it. */
+    right: var(--space-3);
+    bottom: calc(var(--space-3) + 34px + var(--space-2));
     z-index: 150000;
     display: flex;
     padding: 2px;
