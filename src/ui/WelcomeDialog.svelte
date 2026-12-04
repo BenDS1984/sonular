@@ -8,6 +8,7 @@
   import { dialogs } from './dialogs.svelte';
   import { prefs } from './prefs.svelte';
 
+  const CONTACT_EMAIL = 'ben@sonular.app';
   const SOURCE_URL = 'https://github.com/BenDS1984/sonular';
 
   let dialog: HTMLDivElement | undefined = $state();
@@ -55,23 +56,28 @@
     <h2 id="welcome-title">Welcome to Sonular</h2>
 
     <p>
-      Sonular is a modular environment for making music in your browser. Add modules such as
-      oscillators, sequencers, envelopes and effects, connect them with cables, and shape your own
-      sound.
+      Sonular is a modular environment for making music in your browser, online and offline. Build
+      patches from oscillators, a wavetable oscillator, noise, a sampler, filters, envelopes, LFOs,
+      sequencers, delay and reverb, and connect them with cables. A project holds several patches,
+      which you balance in the mixer and arrange on the timeline with sequencer blocks, automation
+      and audio clips. Record your sound or export the song as a WAV file.
     </p>
     <p>
-      This is a hobby project. It also started as a way to explore what building software together
-      with AI can do: Sonular is designed and tested by a person and written with the help of
-      Claude, an AI assistant.
+      This is a hobby project, and also a way to explore what building software together with AI
+      can do: Sonular is designed and tested by a person and written with the help of an AI assistant.
     </p>
     <p class="note">
-      <strong>Early stage:</strong> Sonular has only just started. There are few modules yet, things
-      will change, and patches may not always open in later versions. Save your work as a file now
+      <strong>Early stage:</strong> Sonular is still young. There are not many modules yet, things
+      will change, and files may not always open in later versions. Save your project as a file now
       and then.
     </p>
     <p class="note">
-      <strong>Tip:</strong> to record your sound, add a <strong>Recorder</strong> module, press Rec and
-      then Play, and save the take as a WAV file.
+      <strong>Tip:</strong> drag modules in from the browser on the left (press B to show or hide
+      it), or double-click an empty spot on the canvas to search for one. Samples you add to the
+      Samples tab can be played by the Sampler or dragged onto the timeline.
+    </p>
+    <p class="note">
+      <strong>Questions, ideas or bugs?</strong> Write to <a href={`mailto:${CONTACT_EMAIL}`}>{CONTACT_EMAIL}</a>
     </p>
     <p class="small">
       Sonular is free and open source (GPL-3.0).
