@@ -1,6 +1,6 @@
 <script lang="ts">
   // Transport and global controls: Play/Stop, tempo, position, CPU and the master meter.
-  import { engineState, togglePlay, transportState } from '../engine/engine.svelte';
+  import { engineState, shownPosition, togglePlay, transportState } from '../engine/engine.svelte';
   import MasterMeter from './components/MasterMeter.svelte';
   import IconButton from './components/IconButton.svelte';
   import TempoField from './components/TempoField.svelte';
@@ -65,7 +65,7 @@
 
   // Position as bar.beat.sixteenth in 4/4, counted from 1.
   const position = $derived.by(() => {
-    const beat = Math.max(0, engineState.playing ? engineState.beat : transportState.start);
+    const beat = Math.max(0, engineState.playing ? shownPosition(engineState.beat) : transportState.start);
     const sixteenths = Math.floor(beat * 4 + 1e-6);
     return `${Math.floor(sixteenths / 16) + 1}.${(Math.floor(sixteenths / 4) % 4) + 1}.${(sixteenths % 4) + 1}`;
   });
@@ -179,6 +179,7 @@
     </span>
     <IconButton icon="open" label={`Open project file (${MOD_KEY}+O)`} onclick={chooseProjectFile} />
     <IconButton icon="save" label={`Save project as file (${MOD_KEY}+S)`} onclick={requestSave} />
+    <IconButton icon="export" label="Export audio (WAV)" onclick={() => (dialogs.export = true)} />
     <span class="sep" aria-hidden="true"></span>
     <IconButton icon="undo" label={`Undo (${MOD_KEY}+Z)`} disabled={!historyState.canUndo} onclick={undo} />
     <IconButton icon="redo" label={`Redo (${REDO_KEYS})`} disabled={!historyState.canRedo} onclick={redo} />
