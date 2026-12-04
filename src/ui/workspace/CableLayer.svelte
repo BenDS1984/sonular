@@ -41,8 +41,19 @@
   });
   const inFront = (c: Cable) => frontIds.includes(c.from.module) || frontIds.includes(c.to.module);
 
-  const drawn = $derived(
-    [...patch.cables.filter((c) => !inFront(c)), ...patch.cables.filter(inFront)].flatMap((c) => {
+  const drawn = $derived.by(() => {
+    // Looked up once for all cables: the rectangle, the layer and the hidden state of each module.
+    const mods = patch.modules;
+    const rects = new Map<string, Rect>();
+    const layers = new Map<string, number>();
+    const hidden = new Set<string>();
+    for (const m of mods) {
+      rects.set(m.id, rectOf(m));
+      layers.set(m.id, moduleLayer(m.id));
+      if (groupOf(patch, m.id)?.collapsed) hidden.add(m.id);
+    }
+    const ctx: Covering = { mods, rects, layers, hidden };
+    return [...patch.cables.filter((c) => !inFront(c)), ...patch.cables.filter(inFront)].flatMap((c) => {
       // In a collapsed group the modules are hidden: cables inside it are not drawn and cables
       // that come in or go out attach to the group's bar.
       const ends = cableEnds(patch, canvasState.moduleSizes, c, portPosition);
@@ -54,11 +65,17 @@
         w: Math.abs(ends.b.x - ends.a.x) + 16,
         h: Math.abs(ends.b.y - ends.a.y) + 140 + 16,
       };
-      return [{ cable: c, d: cablePath(ends.a, ends.b), signal: signalOf(c), covers: coversOf(c, box), box }];
-    }),
-  );
+      return [{ cable: c, d: cablePath(ends.a, ends.b), signal: signalOf(c), covers: coversOf(c, box, ctx), box }];
+    });
+  });
 
   type Rect = { x: number; y: number; w: number; h: number };
+  type Covering = {
+    mods: readonly { id: string }[];
+    rects: Map<string, Rect>;
+    layers: Map<string, number>;
+    hidden: Set<string>;
+  };
   const rectOf = (m: { id: string; type: string; x: number; y: number }): Rect => {
     const s = canvasState.moduleSizes[m.id] ?? { w: getDefinition(m.type)?.width ?? 200, h: 240 };
     return { x: m.x, y: m.y, w: s.w, h: s.h };
@@ -70,19 +87,17 @@
    * (e.g. the selected module, which is raised) hides the cable where it passes over it: the cable runs on
    * underneath, and shows again where it leaves the module's edge.
    */
-  function coversOf(c: Cable, box: Rect): Rect[] {
+  function coversOf(c: Cable, box: Rect, ctx: Covering): Rect[] {
     const ends = [c.from.module, c.to.module];
     const out: Rect[] = [];
-    for (const n of patch.modules) {
-      if (ends.includes(n.id)) continue;
-      const g = groupOf(patch, n.id);
-      if (g?.collapsed) continue;
-      const layer = moduleLayer(n.id);
-      const rn = rectOf(n);
+    for (const n of ctx.mods) {
+      if (ends.includes(n.id) || ctx.hidden.has(n.id)) continue;
+      const rn = ctx.rects.get(n.id)!;
       if (!overlaps(rn, box)) continue; // not over this cable at all
+      const layer = ctx.layers.get(n.id)!;
       for (const id of ends) {
-        const m = patch.modules.find((x) => x.id === id);
-        if (m && layer > moduleLayer(id) && overlaps(rn, rectOf(m))) {
+        const re = ctx.rects.get(id);
+        if (re && layer > ctx.layers.get(id)! && overlaps(rn, re)) {
           out.push(rn);
           break;
         }

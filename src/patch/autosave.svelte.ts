@@ -5,6 +5,7 @@
 import { getDefinition } from '../modules/registry';
 import { browserStore, type KeyValueStore } from '../platform/storage';
 import { parseProjectFile, serializeProject } from './fileFormat';
+import { pointer } from './history.svelte';
 import { raiseGroups, replaceProject, project } from './patch.svelte';
 
 const KEY = 'sonular.autosave';
@@ -45,6 +46,8 @@ export function startAutosave(store: KeyValueStore = browserStore): () => void {
 
   const stop = $effect.root(() => {
     $effect(() => {
+      // Dragging does not save on every movement: the release runs this once more.
+      if (pointer.down) return;
       JSON.stringify(project); // deep dependency on everything in the project
       if (timer) clearTimeout(timer);
       timer = setTimeout(save, SAVE_DELAY_MS);

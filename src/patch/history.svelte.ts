@@ -66,7 +66,11 @@ export const historyState = $state({ canUndo: false, canRedo: false });
 let stack: UndoStack | null = null;
 let pending: string | null = null;
 let timer: ReturnType<typeof setTimeout> | null = null;
-let pointerDown = false;
+/**
+ * A mouse button is down (dragging a module, turning a knob). Reactive, so what looks through the whole
+ * project on every change (the snapshot below, the autosave) can wait for the release.
+ */
+export const pointer = $state({ down: false });
 
 function updateFlags() {
   historyState.canUndo = !!stack?.canUndo || pending !== null;
@@ -83,7 +87,7 @@ function flush() {
 
 function schedule() {
   if (timer) clearTimeout(timer);
-  timer = pointerDown ? null : setTimeout(flush, MERGE_MS);
+  timer = pointer.down ? null : setTimeout(flush, MERGE_MS);
   updateFlags();
 }
 
@@ -141,9 +145,9 @@ export function resetHistory() {
 export function startHistory(): () => void {
   stack = new UndoStack(untrack(snapshot));
 
-  const onDown = () => (pointerDown = true);
+  const onDown = () => (pointer.down = true);
   const onUp = () => {
-    pointerDown = false;
+    pointer.down = false;
     if (pending !== null) schedule();
   };
   window.addEventListener('pointerdown', onDown, true);
@@ -152,6 +156,9 @@ export function startHistory(): () => void {
 
   const stopEffects = $effect.root(() => {
     $effect(() => {
+      // While the pointer is down (dragging) nothing is read: looking through the whole project on every
+      // movement made dragging slow. The release makes this run once, with the final state.
+      if (pointer.down) return;
       const state = snapshot(); // deep dependency on everything except the views
       untrack(() => {
         // Equal to the recorded state: nothing new (e.g. right after an undo restored it).
