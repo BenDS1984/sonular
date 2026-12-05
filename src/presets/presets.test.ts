@@ -17,8 +17,8 @@ describe('built-in presets', () => {
     expect(project.name).toBe('Welcome!');
     expect(project.patches).toHaveLength(1);
     const patch = project.patches[0]!;
-    expect(patch.modules).toHaveLength(24);
-    expect(patch.cables).toHaveLength(47);
+    expect(patch.modules).toHaveLength(29);
+    expect(patch.cables).toHaveLength(57);
     // Every sample a module uses comes with the file.
     const used = patch.modules.flatMap((m) => (m.sample ? [m.sample] : []));
     expect(used.length).toBeGreaterThan(0);
