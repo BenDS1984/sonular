@@ -48,6 +48,23 @@
 
   const view = $derived(patch.view);
 
+  // The canvas keeps its own compositor layer (Chrome and Brave otherwise redraw the modules that come into
+  // view on every pan step). A layer keeps its old sharpness when zooming, so shortly after the last zoom
+  // step the layer is dropped for a moment: the browser then draws the text sharp at the new zoom.
+  let resharpen = $state(false);
+  let zoomTimer: ReturnType<typeof setTimeout> | undefined;
+  let lastZoom = patch.view.zoom;
+  $effect(() => {
+    const zoom = view.zoom;
+    if (zoom === lastZoom) return;
+    lastZoom = zoom;
+    clearTimeout(zoomTimer);
+    zoomTimer = setTimeout(() => {
+      resharpen = true;
+      requestAnimationFrame(() => requestAnimationFrame(() => (resharpen = false)));
+    }, 250);
+  });
+
   $effect(() => {
     if (!el) return;
     const update = () => {
@@ -297,7 +314,7 @@
   {ondrop}
   aria-label="Patch canvas"
 >
-  <div class="world" style:transform={`translate(${view.x}px, ${view.y}px) scale(${view.zoom})`}>
+  <div class="world" style:will-change={resharpen ? 'auto' : 'transform'} style:transform={`translate(${view.x}px, ${view.y}px) scale(${view.zoom})`}>
     <!-- Module ids repeat across patches: draw a switched-to patch from scratch, so every module
          measures its jacks again. -->
     {#key patch.id}

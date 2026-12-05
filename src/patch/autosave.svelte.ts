@@ -45,12 +45,24 @@ export function startAutosave(store: KeyValueStore = browserStore): () => void {
   window.addEventListener('pagehide', flushNow);
 
   const stop = $effect.root(() => {
+    const schedule = () => {
+      if (timer) clearTimeout(timer);
+      timer = setTimeout(save, SAVE_DELAY_MS);
+    };
     $effect(() => {
       // Dragging does not save on every movement: the release runs this once more.
       if (pointer.down) return;
-      JSON.stringify(project); // deep dependency on everything in the project
-      if (timer) clearTimeout(timer);
-      timer = setTimeout(save, SAVE_DELAY_MS);
+      // Deep dependency on everything in the project except the canvas views: panning and zooming
+      // change a view on every step and must not walk through the whole patch each time.
+      JSON.stringify(project, function (key, value) {
+        return key === 'view' && 'modules' in this ? undefined : value;
+      });
+      schedule();
+    });
+    $effect(() => {
+      if (pointer.down) return;
+      for (const p of project.patches) void [p.view.x, p.view.y, p.view.zoom]; // the views alone: cheap
+      schedule();
     });
   });
 
