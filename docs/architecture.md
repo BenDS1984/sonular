@@ -25,7 +25,7 @@ that every module must follow are listed near the end.
 | Patch sync | `src/engine/engine.svelte.ts`, `toEnginePatch.ts` | Sends the graph when modules or cables change; single values when a parameter moves. |
 | Engine | `src/engine/core/` | Plain TypeScript (runs in the worklet, in offline renders and in Node tests). Orders nodes, routes buffers, sums cables, sleeps idle modules, guards the output. Owns the transport (tempo and position). |
 | DSP | `src/dsp/*.dsp` | Faust, compiled to WebAssembly at build time; each module is its own wasm instance. See [faust-notes.md](faust-notes.md). |
-| Native modules | `src/engine/modules/` | TypeScript for control logic and anything that follows the tempo (Clock, Sequencer, Envelope, LFO, Scope, Spectrum, Recorder). Engine kinds `native:<name>`. |
+| Native modules | `src/engine/modules/` | TypeScript for control logic and anything that follows the tempo (Clock, Sequencer, Euclid, Envelope, LFO, Scope, Spectrum, Recorder). Engine kinds `native:<name>`. |
 | Persistence | `src/patch/`, `src/platform/storage.ts` | Autosave in browser storage, one undo history per project, `.sonular` files with a version number (older versions are upgraded on load; version 4 added the timeline). |
 | Offline | `vite.config.ts`, `src/platform/pwa.svelte.ts` | Service worker precaches every built file; updates wait for the user. |
 
@@ -55,6 +55,9 @@ Each patch is one timeline track. Times are in beats (quarter notes) from the st
   Blocks show no steps, only "Pattern C" in the pattern's tint. Blocks on one row never overlap. Ids
   `b1`, `b2`, ... are never reused in a patch. A sequencer without blocks plays the bank chosen on
   the module (parameter `bank`), so older patches sound the same.
+  The Euclid has `banks: 1`: its blocks have no pattern; while a block lasts the module runs, and
+  it starts at step 1 at the start of each block. The timeline shows them as "Runs" and the block
+  menu has no pattern choice.
 - **Sequencer patterns** (`src/modules/sequencer/banks.ts`): shown as Pattern A–H, called banks
   0..7 in code and files. Bank 1 (A) keeps the old parameter ids
   (`pitch1`, `on1`, ...), so an older patch's pattern becomes bank 1; banks 2..8 use `b2pitch1`,
@@ -155,6 +158,7 @@ Each patch is one timeline track. Times are in beats (quarter notes) from the st
 | Channel (replaced Output, 2026-11-18) | 0.8 | 0.03 % |
 | Clock | 1.4 | 0.05 % |
 | Sequencer | 0.6 | 0.02 % |
+| Euclid (2026-12-05; the bench feeds no clock pulses, a pulse only advances the step and draws one chance number) | 0.9 | 0.03 % |
 | Envelope | 0.7 | 0.03 % |
 | Scope (2 ms / 1 s window, 2026-11-17) | 1.4 / 0.9 | 0.05 % / 0.03 % |
 | Spectrum (8192-point FFT every 1024 samples, 2026-11-25; nothing while silent) | 31.9 | 1.19 % |

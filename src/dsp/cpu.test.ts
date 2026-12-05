@@ -42,6 +42,7 @@ import { Recorder } from '../engine/modules/Recorder';
 import { Sampler } from '../engine/modules/Sampler';
 import { Scope } from '../engine/modules/Scope';
 import { Spectrum } from '../engine/modules/Spectrum';
+import { Euclid } from '../engine/modules/Euclid';
 import { Sequencer } from '../engine/modules/Sequencer';
 import { Vca } from '../engine/modules/Vca';
 import { WavetableOsc } from '../engine/modules/WavetableOsc';
@@ -194,6 +195,7 @@ describe.skipIf(import.meta.env.MODE !== 'bench')('CPU cost per module', () => {
       ['Channel', load('channel')],
       ['Clock', new Clock(transport)],
       ['Sequencer', new Sequencer()],
+      ['Euclid', new Euclid(1)],
       ['Envelope', new Envelope(SR)],
       ['Noise (white)', noise(0)],
       ['Noise (pink)', noise(1)],
