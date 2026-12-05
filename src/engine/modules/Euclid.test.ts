@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { euclidPattern } from '../../modules/euclid/pattern';
+import { Transport } from '../core/Transport';
 import { Euclid } from './Euclid';
 
 /** 100 samples per clock period: a 10-sample pulse. */
@@ -50,10 +51,9 @@ describe('Euclid module', () => {
     expect(g[0]!.join('')).toBe('1001001010010010');
     expect(g[1]!.join('')).toBe('1000100010001000');
   });
-  it('mutes, chance 0 silences, and the pitch is the track note', () => {
+  it('chance 0 silences, and the pitch is the track note', () => {
     const e = new Euclid();
     e.setParam('events1', 16);
-    e.setParam('mute1', 1);
     e.setParam('events2', 16);
     e.setParam('chance2', 0);
     e.setParam('events3', 16);
@@ -61,7 +61,7 @@ describe('Euclid module', () => {
     const clock = new Float32Array(PERIOD * 4).map((_, i) => (i % PERIOD < 10 ? 1 : 0));
     const outs = Array.from({ length: 8 }, () => new Float32Array(clock.length));
     e.process([clock], [false], outs, clock.length);
-    expect(Math.max(...outs[1]!)).toBe(0); // muted
+    expect(Math.max(...outs[1]!)).toBe(1); // track 1 plays
     expect(Math.max(...outs[3]!)).toBe(0); // chance 0
     expect(Math.max(...outs[5]!)).toBe(1); // track 3 plays
     expect(outs[4]!.every((v) => v === 1)).toBe(true); // note3 = C5 = +1 octave
@@ -79,5 +79,44 @@ describe('Euclid module', () => {
     const outs = Array.from({ length: 8 }, () => new Float32Array(64));
     e.process([new Float32Array(64)], [true], outs, 64);
     expect(outs.every((o) => o.every((v) => Number.isFinite(v)))).toBe(true);
+  });
+});
+
+describe('Euclid start/stop and blocks', () => {
+  it('stopped, it stays silent and rewinds; started, it begins at step 1', () => {
+    const e = new Euclid();
+    e.setParam('events1', 16);
+    expect(run(e, 4)[0]).toEqual([1, 1, 1, 1]);
+    e.setParam('run', 0);
+    expect(run(e, 4)[0]).toEqual([0, 0, 0, 0]);
+    e.setParam('steps1', 4);
+    e.setParam('events1', 1);
+    e.setParam('run', 1);
+    expect(run(e, 4)[0]).toEqual([1, 0, 0, 0]);
+  });
+  it('plays only inside its blocks and restarts at step 1 in each', () => {
+    const SR = 48000;
+    const t = new Transport(SR);
+    t.rewind(0);
+    const e = new Euclid(4, t);
+    e.setParam('steps1', 4);
+    e.setParam('events1', 1);
+    // 1 beat = 24000 samples at 120 BPM; a pulse every quarter beat. Blocks: beats 1..2 and 3..4.
+    e.setClips([
+      { start: 1, end: 2, bank: 0 },
+      { start: 3, end: 4, bank: 0 },
+    ]);
+    const frames = 4 * 24000;
+    const clock = new Float32Array(frames);
+    for (let i = 0; i < frames; i++) clock[i] = i % 6000 < 600 ? 1 : 0;
+    const outs = Array.from({ length: 8 }, () => new Float32Array(frames));
+    e.process([clock], [false], outs, frames);
+    const gate = outs[1]!;
+    const hitsAt: number[] = [];
+    for (let i = 1; i < frames; i++) if (gate[i] === 1 && gate[i - 1] === 0) hitsAt.push(i / 24000);
+    // 4 steps over 4 pulses: one hit at the start of each block (beats 1 and 3), none outside.
+    expect(hitsAt.length).toBe(2);
+    expect(hitsAt[0]).toBeCloseTo(1, 2);
+    expect(hitsAt[1]).toBeCloseTo(3, 2);
   });
 });

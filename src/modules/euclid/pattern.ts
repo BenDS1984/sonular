@@ -5,15 +5,15 @@
 export const EUCLID_TRACKS = 4;
 export const EUCLID_MAX_STEPS = 32;
 
-/** Parameter id of one track's value (track 1-based): "steps1", "events2", "rotation3", "note4", "chance1", "mute2". */
-export type EuclidParam = 'steps' | 'events' | 'rotation' | 'note' | 'chance' | 'mute';
+/** Parameter id of one track's value (track 1-based): "steps1", "events2", "rotation3", "note4", "chance1". */
+export type EuclidParam = 'steps' | 'events' | 'rotation' | 'note' | 'chance';
 export function euclidParam(kind: EuclidParam, track: number): string {
   return `${kind}${track}`;
 }
 
 /** Which track and kind a parameter id belongs to (track 0-based), or null for other ids. */
 export function parseEuclidParam(id: string): { kind: EuclidParam; track: number } | null {
-  const m = /^(steps|events|rotation|note|chance|mute)(\d+)$/.exec(id);
+  const m = /^(steps|events|rotation|note|chance)(\d+)$/.exec(id);
   if (!m) return null;
   const track = Number(m[2]) - 1;
   return track >= 0 && track < EUCLID_TRACKS ? { kind: m[1] as EuclidParam, track } : null;

@@ -806,7 +806,8 @@ import { loadWaveform, waveformOf } from '../../samples/waveforms.svelte';
   let trackMenu: { x: number; y: number; above: number; patch?: Patch; track?: AudioTrack } | null = $state(null);
 
   /** What a block says: "Pattern A", or just the letter when the block is narrow. */
-  function blockLabel(c: Clip): string {
+  function blockLabel(c: Clip, single = false): string {
+    if (single) return 'Runs';
     const letter = bankLetter(c.bank);
     if (c.bank === BANK_FOLLOW) return c.length * ppb >= 90 ? 'Pattern input' : letter;
     return c.length * ppb >= 64 ? `Pattern ${letter}` : letter;
@@ -1636,8 +1637,8 @@ import { loadWaveform, waveformOf } from '../../samples/waveforms.svelte';
                   role="button"
                   tabindex="-1"
                   aria-pressed={selected}
-                  aria-label={`${c.bank === BANK_FOLLOW ? 'Pattern input' : `Pattern ${bankLetter(c.bank)}`}, block ${formatPosition(c.start)}, ${formatLength(c.length)}`}
-                  title={`${c.bank === BANK_FOLLOW ? 'Runs while the block lasts; the pattern comes from the pattern input' : `Pattern ${bankLetter(c.bank)}`}: ${formatPosition(c.start)} – ${formatPosition(c.start + c.length)} (${formatLength(c.length)})`}
+                  aria-label={`${banksOf(t.patch, c) === 1 ? 'Runs' : c.bank === BANK_FOLLOW ? 'Pattern input' : `Pattern ${bankLetter(c.bank)}`}, block ${formatPosition(c.start)}, ${formatLength(c.length)}`}
+                  title={`${banksOf(t.patch, c) === 1 ? 'Runs while the block lasts' : c.bank === BANK_FOLLOW ? 'Runs while the block lasts; the pattern comes from the pattern input' : `Pattern ${bankLetter(c.bank)}`}: ${formatPosition(c.start)} – ${formatPosition(c.start + c.length)} (${formatLength(c.length)})`}
                   onpointerdown={(e) => onblockpointerdown(e, t.patch, c)}
                   ondblclick={(e) => openBlock(e, t.patch, c)}
                   oncontextmenu={(e) => {
@@ -1647,7 +1648,7 @@ import { loadWaveform, waveformOf } from '../../samples/waveforms.svelte';
                     menu = { x: e.clientX, y: e.clientY, patch: t.patch, clip: c };
                   }}
                 >
-                  <span class="bank-label">{blockLabel(c)}</span>
+                  <span class="bank-label">{blockLabel(c, banksOf(t.patch, c) === 1)}</span>
                   <span class="edge start" data-edge="start"></span>
                   <span class="edge end" data-edge="end"></span>
                 </div>
@@ -1831,6 +1832,7 @@ import { loadWaveform, waveformOf } from '../../samples/waveforms.svelte';
   {@const m = menu}
   <div class="backdrop" role="presentation" onpointerdown={() => (menu = null)} oncontextmenu={(e) => e.preventDefault()}></div>
   <div class="menu" role="menu" use:placeMenu={{ x: m.x, y: m.y }}>
+    {#if banksOf(m.patch, m.clip) > 1}
     <div class="menu-caption">Pattern <kbd>A–{bankLetter(banksOf(m.patch, m.clip) - 1)}, M</kbd></div>
     <div class="menu-banks" role="group" aria-label="Pattern">
       {#each Array.from({ length: banksOf(m.patch, m.clip) }, (_, i) => i) as b (b)}
@@ -1859,6 +1861,7 @@ import { loadWaveform, waveformOf } from '../../samples/waveforms.svelte';
       </button>
     </div>
     <div class="menu-sep" role="separator"></div>
+    {/if}
     <button type="button" role="menuitem" onclick={copyBlock}>Duplicate <kbd>Ctrl+D</kbd></button>
     <button type="button" role="menuitem" class="danger" onclick={deleteBlock}>Delete <kbd>Del</kbd></button>
   </div>
