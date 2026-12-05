@@ -1,6 +1,7 @@
 <script lang="ts">
   import Toggle from '../../ui/components/Toggle.svelte';
   import { meterValue } from '../../engine/engine.svelte';
+  import { MOD_METER_OFFSET } from '../../engine/core/types';
   import ParamKnob from '../ParamKnob.svelte';
   import type { ModulePanelProps } from '../types';
   import { EUCLID_MAX_STEPS, euclidPattern } from './pattern';
@@ -16,7 +17,12 @@
   const ring = $derived.by(() => {
     const steps = Math.max(1, num('steps1', 16));
     const buf = new Uint8Array(EUCLID_MAX_STEPS);
-    euclidPattern(steps, num('events1', 0), num('rotation1', 0), buf);
+    // With a modulation cable patched in, the ring shows the pattern that plays, not the knob.
+    const heard = (name: string, knob: number) => {
+      const m = meterValue(module.id, `mod.${name}1`);
+      return m > 0 ? Math.round(m - MOD_METER_OFFSET) : knob;
+    };
+    euclidPattern(steps, heard('events', num('events1', 0)), heard('rotation', num('rotation1', 0)), buf);
     const at = (i: number) => {
       const a = (i / steps) * Math.PI * 2 - Math.PI / 2;
       return { x: C + Math.cos(a) * R, y: C + Math.sin(a) * R };

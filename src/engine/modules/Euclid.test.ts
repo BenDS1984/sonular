@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { euclidPattern } from '../../modules/euclid/pattern';
+import { MOD_METER_OFFSET } from '../core/types';
 import { Transport } from '../core/Transport';
 import { Euclid } from './Euclid';
 
@@ -118,5 +119,53 @@ describe('Euclid start/stop and blocks', () => {
     expect(hitsAt.length).toBe(2);
     expect(hitsAt[0]).toBeCloseTo(1, 2);
     expect(hitsAt[1]).toBeCloseTo(3, 2);
+  });
+});
+
+describe('Euclid modulation inputs', () => {
+  /** Run `pulses` pulses with constant modulation levels on the events, rotation and chance inputs. */
+  function runMod(e: Euclid, pulses: number, mod: { events?: number; rotation?: number; chance?: number }): number[] {
+    const total = pulses * PERIOD;
+    const clock = new Float32Array(total).map((_, i) => (i % PERIOD < 10 ? 1 : 0));
+    const level = (v: number | undefined) => new Float32Array(total).fill(v ?? 0);
+    const outs = Array.from({ length: 8 }, () => new Float32Array(total));
+    e.onConnectionsChanged([true, mod.events !== undefined, mod.rotation !== undefined, mod.chance !== undefined]);
+    e.process([clock, level(mod.events), level(mod.rotation), level(mod.chance)], [false, false, false, false], outs, total);
+    return Array.from({ length: pulses }, (_, p) => outs[1]![p * PERIOD + 5]!);
+  }
+
+  it('events: the knob plus the input, limited, and the meter reports what plays', () => {
+    const e = new Euclid(1);
+    e.setParam('steps1', 8);
+    e.setParam('events1', 2);
+    // +0.125 of the whole range (32) is 4 more events: 6 of 8.
+    expect(runMod(e, 8, { events: 0.125 }).reduce((a, b) => a + b, 0)).toBe(6);
+    const m = new Float32Array(4);
+    e.readMeters(m, 0);
+    expect(m[1]).toBe(6 + MOD_METER_OFFSET);
+    // Far beyond the range: limited, so every step hits.
+    expect(runMod(e, 8, { events: 1 }).reduce((a, b) => a + b, 0)).toBe(8);
+    // Unpatched again: back to the knob (2 of 8) and no meter value.
+    e.onConnectionsChanged([true, false, false, false]);
+    e.readMeters(m, 0);
+    expect(m[1]).toBe(0);
+    e.reset();
+    expect(run(e, 8)[0]).toEqual([1, 0, 0, 0, 1, 0, 0, 0]);
+  });
+
+  it('rotation moves the pattern by whole steps', () => {
+    const e = new Euclid(1);
+    e.setParam('steps1', 4);
+    e.setParam('events1', 1);
+    // One step of rotation is 1/31 of the range.
+    expect(runMod(e, 4, { rotation: 1 / 31 })).toEqual([0, 1, 0, 0]);
+  });
+
+  it('chance: at 0 in total nothing plays, and a negative input lowers it', () => {
+    const e = new Euclid(1);
+    e.setParam('events1', 16);
+    expect(runMod(e, 8, { chance: -1 }).every((v) => v === 0)).toBe(true);
+    e.reset();
+    expect(runMod(e, 8, { chance: 0.5 }).every((v) => v === 1)).toBe(true);
   });
 });

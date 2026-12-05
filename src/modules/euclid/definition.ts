@@ -7,11 +7,18 @@ export const euclid: ModuleDefinition = {
   version: 1,
   title: 'Euclid',
   category: 'Sequencing',
-  description: 'A Euclidean rhythm on a clock: a number of hits (events) spread as evenly as possible over a number of steps, with rotation, a note and a chance. Gate and pitch outputs, a start/stop switch and blocks on the timeline.',
+  description: 'A Euclidean rhythm on a clock: a number of hits (events) spread as evenly as possible over a number of steps, with rotation, a note and a chance. Gate and pitch outputs, a start/stop switch and blocks on the timeline. The events, rot and chance inputs move those knobs from a modulation signal (an LFO, an Envelope), read on each clock pulse.',
   summary: 'A Euclidean rhythm with gate and pitch.',
   signal: 'gate',
   width: 204,
-  inputs: [{ id: 'clock', label: 'clock', signal: 'gate' }],
+  inputsPerRow: 2,
+  inputs: [
+    { id: 'clock', label: 'clock', signal: 'gate' },
+    // Modulation: ±1 moves the knob over its whole range (read on each clock pulse).
+    { id: 'events', label: 'events', signal: 'cv' },
+    { id: 'rotation', label: 'rot', signal: 'cv' },
+    { id: 'chance', label: 'chance', signal: 'cv' },
+  ],
   outputs: [
     { id: 'pitch1', label: 'pitch', signal: 'pitch' },
     { id: 'gate1', label: 'gate', signal: 'gate' },

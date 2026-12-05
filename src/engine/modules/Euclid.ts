@@ -1,4 +1,4 @@
-import type { DspModule, EngineClip } from '../core/types';
+import { MOD_METER_OFFSET, type DspModule, type EngineClip } from '../core/types';
 import type { Transport } from '../core/Transport';
 import { EUCLID_MAX_STEPS, EUCLID_TRACKS, euclidPattern, parseEuclidParam } from '../../modules/euclid/pattern';
 
@@ -23,10 +23,15 @@ const EPS = 1e-9;
  * Timeline blocks (`setClips`): when the module has blocks it plays only inside them, starting at step 1
  * each time a block begins (also when the loop jumps back into one). Outside blocks the gates stay low.
  * Without blocks (a Free patch) it just runs.
- * Meters: "step1".."step4", the step each track is on, 1-based (0 before the first clock edge).
+ * Inputs 1..3 (modulation, track 1 only): events, rotation and chance. ±1 is the whole range of the knob,
+ * added to the knob and limited. It is read on each clock pulse, so a pattern never changes in the middle
+ * of a step; the module works out the pattern again only when the whole number changes.
+ * Meters: "step1".."step4", the step each track is on, 1-based (0 before the first clock edge); then
+ * "mod.events1", "mod.rotation1" and "mod.chance1": the value in use for track 1 plus MOD_METER_OFFSET
+ * (0 = not patched), so the knobs draw a live arc and the ring shows the pattern that plays.
  */
 export class Euclid implements DspModule {
-  readonly numInputs = 1;
+  readonly numInputs = 4;
   /** How many tracks run (4 for the Euclid, 1 for the Euclid Mini); they use the first tracks' parameters. */
   private readonly tracks: number;
   readonly numOutputs: number;
@@ -37,8 +42,17 @@ export class Euclid implements DspModule {
   readonly meterNames: string[];
 
   private readonly steps = new Uint8Array(EUCLID_TRACKS).fill(16);
+  /** The knobs. */
   private readonly events = new Uint8Array(EUCLID_TRACKS);
   private readonly rotation = new Uint8Array(EUCLID_TRACKS);
+  /** What is in use: the knob, or knob plus modulation for track 1 while a cable is patched in. */
+  private readonly eventsUse = new Uint8Array(EUCLID_TRACKS);
+  private readonly rotationUse = new Uint8Array(EUCLID_TRACKS);
+  private readonly chanceUse = new Float32Array(EUCLID_TRACKS).fill(1);
+  /** Which modulation inputs have a cable: events, rotation, chance. */
+  private modEvents = false;
+  private modRotation = false;
+  private modChance = false;
   private readonly pitch = new Float32Array(EUCLID_TRACKS);
   private readonly chance = new Float32Array(EUCLID_TRACKS).fill(1);
   /** The hits of each track: track t, step s at t * 32 + s. */
@@ -64,7 +78,7 @@ export class Euclid implements DspModule {
     this.tracks = tracks;
     this.transport = transport ?? null;
     this.numOutputs = tracks * 2;
-    this.meterNames = Array.from({ length: tracks }, (_, t) => `step${t + 1}`);
+    this.meterNames = [...Array.from({ length: tracks }, (_, t) => `step${t + 1}`), 'mod.events1', 'mod.rotation1', 'mod.chance1'];
     for (let t = 0; t < EUCLID_TRACKS; t++) this.rebuild(t);
   }
 
@@ -86,10 +100,12 @@ export class Euclid implements DspModule {
         break;
       case 'events':
         this.events[t] = Math.min(EUCLID_MAX_STEPS, Math.max(0, Math.round(value)));
+        if (!(t === 0 && this.modEvents)) this.eventsUse[t] = this.events[t]!;
         this.rebuild(t);
         break;
       case 'rotation':
         this.rotation[t] = Math.min(EUCLID_MAX_STEPS - 1, Math.max(0, Math.round(value)));
+        if (!(t === 0 && this.modRotation)) this.rotationUse[t] = this.rotation[t]!;
         this.rebuild(t);
         break;
       case 'note':
@@ -97,6 +113,7 @@ export class Euclid implements DspModule {
         break;
       case 'chance':
         this.chance[t] = Math.min(1, Math.max(0, value));
+        if (!(t === 0 && this.modChance)) this.chanceUse[t] = this.chance[t]!;
         break;
     }
   }
@@ -128,9 +145,41 @@ export class Euclid implements DspModule {
     return Infinity;
   }
 
+  onConnectionsChanged(inputsConnected: readonly boolean[]): void {
+    this.modEvents = !!inputsConnected[1];
+    this.modRotation = !!inputsConnected[2];
+    this.modChance = !!inputsConnected[3];
+    // A cable pulled out: back to the knobs.
+    if (!this.modEvents) this.eventsUse[0] = this.events[0]!;
+    if (!this.modRotation) this.rotationUse[0] = this.rotation[0]!;
+    if (!this.modChance) this.chanceUse[0] = this.chance[0]!;
+    this.rebuild(0);
+  }
+
+  /** Track 1's events, rotation and chance for the pulse at sample `i`: the knobs plus the modulation inputs. */
+  private readModulation(inputs: readonly Float32Array[], i: number): void {
+    let rebuild = false;
+    if (this.modEvents) {
+      const v = Math.round(Math.min(EUCLID_MAX_STEPS, Math.max(0, this.events[0]! + inputs[1]![i]! * EUCLID_MAX_STEPS)));
+      if (v !== this.eventsUse[0]) {
+        this.eventsUse[0] = v;
+        rebuild = true;
+      }
+    }
+    if (this.modRotation) {
+      const v = Math.round(Math.min(EUCLID_MAX_STEPS - 1, Math.max(0, this.rotation[0]! + inputs[2]![i]! * (EUCLID_MAX_STEPS - 1))));
+      if (v !== this.rotationUse[0]) {
+        this.rotationUse[0] = v;
+        rebuild = true;
+      }
+    }
+    if (this.modChance) this.chanceUse[0] = Math.min(1, Math.max(0, this.chance[0]! + inputs[3]![i]!));
+    if (rebuild) this.rebuild(0);
+  }
+
   /** Work out a track's hits again (only when one of its pattern knobs moves). */
   private rebuild(t: number): void {
-    euclidPattern(this.steps[t]!, this.events[t]!, this.rotation[t]!, this.scratch);
+    euclidPattern(this.steps[t]!, this.eventsUse[t]!, this.rotationUse[t]!, this.scratch);
     this.hits.set(this.scratch, t * EUCLID_MAX_STEPS);
     // A track shortened while playing may leave its step beyond the end: wrap it at once.
     if (this.step[t]! >= this.steps[t]!) this.step[t] = 0;
@@ -139,6 +188,7 @@ export class Euclid implements DspModule {
   process(inputs: readonly Float32Array[], _silent: readonly boolean[], outputs: readonly Float32Array[], frames: number): void {
     const clock = inputs[0]!;
     const tracks = this.tracks;
+    const anyMod = this.modEvents || this.modRotation || this.modChance;
     let high = this.clockHigh;
     const running = this.running;
     const transport = this.transport;
@@ -170,11 +220,12 @@ export class Euclid implements DspModule {
       const c = clock[i]!;
       if (!high && c > HIGH) {
         high = true;
+        if (running && inBlock && anyMod) this.readModulation(inputs, i);
         if (running && inBlock) for (let t = 0; t < tracks; t++) {
           const s = (step[t]! + 1) % this.steps[t]!;
           step[t] = s;
           // Chance: 100 % always plays and 0 % never does, without drawing a number.
-          const ch = this.chance[t]!;
+          const ch = this.chanceUse[t]!;
           plays[t] = ch >= 1 || (ch > 0 && this.random() < ch) ? 1 : 0;
         }
       } else if (high && c < LOW) {
@@ -206,6 +257,10 @@ export class Euclid implements DspModule {
     // With blocks, outside them nothing plays: no step.
     const idle = this.blocks.length > 0 && this.transport !== null && this.current < 0;
     for (let t = 0; t < this.tracks; t++) out[offset + t] = idle ? 0 : this.step[t]! + 1;
+    const n = this.tracks;
+    out[offset + n] = this.modEvents ? this.eventsUse[0]! + MOD_METER_OFFSET : 0;
+    out[offset + n + 1] = this.modRotation ? this.rotationUse[0]! + MOD_METER_OFFSET : 0;
+    out[offset + n + 2] = this.modChance ? this.chanceUse[0]! + MOD_METER_OFFSET : 0;
   }
 
   reset(): void {
